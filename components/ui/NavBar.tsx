@@ -17,6 +17,9 @@ interface NavBarProps {
    *  more open header) can turn it off to avoid two lines stacked
    *  together. */
   border?: boolean;
+  /** Line the bar up with a page of PAGE_WIDTH (max-w-6xl) content - the
+   *  home page (2026-11-28, owner: the logo and the title were not aligned). */
+  aligned?: boolean;
 }
 
 /** Nav bar: Piltri logo on one side, optional corner content on the other,
@@ -34,7 +37,7 @@ interface NavBarProps {
  *  mobile row wrapper from layout entirely, so its two children rejoin
  *  `center` as direct grid items (placed via `md:order-*`, not DOM order,
  *  since the wrapper's children come first in the DOM either way). */
-export function NavBar({ center, right, border = true }: NavBarProps) {
+export function NavBar({ center, right, border = true, aligned = false }: NavBarProps) {
   return (
     <header
       className={cn(
@@ -44,7 +47,8 @@ export function NavBar({ center, right, border = true }: NavBarProps) {
         // A phone on its side keeps to one row too (2026-11-07): the map
         // needs the height.
         "land:grid land:grid-cols-[1fr_auto_1fr] land:items-center land:gap-4 land:py-1.5",
-        border && "border-b border-surface-border"
+        border && "border-b border-surface-border",
+        aligned && "sm:px-6 md:px-[max(1.5rem,calc((100vw_-_72rem)/2_+_1.5rem))]"
       )}
     >
       <div className="flex items-center justify-between gap-3 md:contents land:contents">

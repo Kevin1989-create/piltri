@@ -18,7 +18,7 @@ import { cn } from "@/lib/cn";
  *  Exactly one screen, never a scroll (2026-11-21/22, owner): the page is
  *  the screen's height and tightens on short screens (the max-height
  *  steps). On a phone everything sits in the middle of the screen: the
- *  name, the search, the ways in as small pills, today's places; on a laptop the
+ *  name, the search, the ways in as small cards, today's places; on a laptop the
  *  intro, search and today's places on the left, the ways in on the right. */
 
 const WAYS_IN: { href: string; title: string; text: string; Icon: ComponentType<SVGProps<SVGSVGElement>>; wide?: boolean }[] = [
@@ -33,7 +33,7 @@ export default function ExploreLandingPage() {
   const places = manifest.cityCount.toLocaleString("en-GB");
   return (
     <main className="h-dvh overflow-hidden flex flex-col bg-surface-muted">
-      <NavBar />
+      <NavBar aligned />
 
       <div
         className={cn(
@@ -45,31 +45,29 @@ export default function ExploreLandingPage() {
       >
         <div
           className={cn(
-            "grid gap-7 sm:gap-7 [grid-template-areas:'intro'_'ways'_'picks']",
+            "grid gap-6 sm:gap-7 [grid-template-areas:'intro'_'ways'_'picks']",
             "lg:flex-none lg:grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:[grid-template-areas:'intro_ways'_'picks_ways'] lg:gap-x-16 lg:gap-y-5",
-            "[@media(max-height:700px)]:gap-5"
+            "[@media(max-height:700px)]:gap-5 [@media(max-height:640px)]:gap-3.5"
           )}
         >
           <section className="[grid-area:intro] min-w-0">
             <h1
               className={cn(
                 "font-serif text-[40px] leading-[1.02] tracking-[-0.01em] sm:text-6xl xl:text-7xl text-ink-900",
-                "[@media(max-height:700px)]:text-[34px] [@media(max-height:700px)]:sm:text-5xl"
+                "[@media(max-height:700px)]:text-[34px] [@media(max-height:700px)]:sm:text-5xl [@media(max-height:640px)]:text-[30px]"
               )}
             >
               Find your Piltri.
             </h1>
             {/* 2026-11-22, owner: "To move we need sparks, love, passions...
-             *  and also facts". Phones keep the promise short. */}
-            <p className={cn("mt-3 sm:mt-5 max-w-xl text-[15px] sm:text-lg text-ink-700 leading-snug sm:leading-relaxed", "[@media(max-height:700px)]:mt-2 [@media(max-height:700px)]:sm:text-base")}>
-              <span className="hidden sm:inline">
-                Every move starts with a spark - a love, a passion, a dream of somewhere new. Piltri brings what makes it last: the facts.{" "}
-              </span>
+             *  and also facts". The same on phones (2026-11-28, owner). */}
+            <p className={cn("mt-3 sm:mt-5 max-w-xl text-[15px] sm:text-lg text-ink-700 leading-snug sm:leading-relaxed", "[@media(max-height:700px)]:mt-2 [@media(max-height:700px)]:sm:text-base [@media(max-height:640px)]:text-[13.5px]")}>
+              Every move starts with a spark - a love, a passion, a dream of somewhere new. Piltri brings what makes it last: the facts.
               Every town on Earth, scored on safety, economy, environment and quality of life.
             </p>
-            <div className={cn("mt-6 sm:mt-8 max-w-xl", "[@media(max-height:700px)]:mt-4")}>
+            <div className={cn("mt-5 sm:mt-8 max-w-xl", "[@media(max-height:700px)]:mt-4")}>
               <SearchBar autoFocus variant="hero" placeholder="Where could home be?" />
-              <p className="mt-2.5 pl-1 text-[13px] text-ink-500">{places} towns and cities, free and open data.</p>
+              <p className="mt-2.5 text-[13px] text-ink-500">{places} towns and cities, free and open data.</p>
             </div>
           </section>
 
@@ -78,15 +76,18 @@ export default function ExploreLandingPage() {
             <h2 id="ways-in" className="text-sm text-ink-500">
               Or start with
             </h2>
-            {/* Phones: small pills - the search stays the one big thing. */}
-            <ul className="mt-2.5 flex flex-wrap gap-2 sm:hidden">
-              {WAYS_IN.map(({ href, title, Icon }) => (
-                <li key={href}>
+            {/* Phones: small cards, a name and an icon - between the
+             *  laptop's cards and pills (2026-11-28, owner: "an in between"). */}
+            <ul className="mt-2.5 grid grid-cols-2 gap-2 sm:hidden">
+              {WAYS_IN.map(({ href, title, Icon, wide }) => (
+                <li key={href} className={cn(wide && "col-span-2")}>
                   <Link
                     href={href}
-                    className="flex items-center gap-1.5 rounded-full border border-ink-900/10 bg-surface py-1.5 pl-2.5 pr-3.5 text-[14px] text-ink-900 outline-none transition-colors active:bg-piltri-amber-tint focus-visible:ring-2 focus-visible:ring-piltri-amber/40"
+                    className="flex h-full items-center gap-2 rounded-xl border border-ink-900/[0.08] bg-surface px-2.5 py-2 text-[14.5px] font-medium leading-tight text-ink-900 outline-none transition-colors active:bg-piltri-amber-tint focus-visible:ring-2 focus-visible:ring-piltri-amber/40"
                   >
-                    <Icon aria-hidden className="h-4 w-4 text-piltri-amber" />
+                    <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-piltri-amber-tint text-piltri-amber">
+                      <Icon aria-hidden className="h-4 w-4" />
+                    </span>
                     {title}
                   </Link>
                 </li>
