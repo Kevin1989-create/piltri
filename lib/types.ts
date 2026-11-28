@@ -114,6 +114,11 @@ export interface EconomyFields {
   incomeYear?: string | null;
   incomeArea?: string | null;
   economySource?: string | null;
+  /** The share of residents in poverty (2026-11-28), beside the country's. */
+  povertyPct?: number | null;
+  povertyNationalPct?: number | null;
+  povertyYear?: string | null;
+  povertyArea?: string | null;
   /** Real GDP growth of the region, % a year (OECD) - absent before 2026-11-20. */
   regionGrowthPctYr?: number | null;
   regionGrowthFromYear?: number | null;

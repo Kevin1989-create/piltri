@@ -253,6 +253,8 @@ function sectionInputs(data: CityExploreData, gniPerCapitaUsd: number | null): R
         // Unemployment against the country's (as crime), income as % of it (as regional wealth).
         orNull(e.unemploymentPct != null && e.unemploymentNationalPct ? (e.unemploymentPct / e.unemploymentNationalPct) * 100 : null, (v) => normalise(v, CRIME_VS_NATIONAL.min, CRIME_VS_NATIONAL.max, true)),
         orNull(e.incomeVsNationalPct ?? null, (v) => normalise(v, RANGES.regionWealth.min, RANGES.regionWealth.max)),
+        // Poverty against the country's, as unemployment.
+        orNull(e.povertyPct != null && e.povertyNationalPct ? (e.povertyPct / e.povertyNationalPct) * 100 : null, (v) => normalise(v, CRIME_VS_NATIONAL.min, CRIME_VS_NATIONAL.max, true)),
         orNull(e.businessesPer1k ?? null, (v) => logScore(v, AMENITY_RATIOS.businesses.cap)),
       ].filter((v) => v != null),
     },
@@ -393,6 +395,10 @@ export function assembleCityExploreData(
       incomeYear: city.incomeYear ?? null,
       incomeArea: city.incomeArea ?? null,
       economySource: city.economySource ?? null,
+      povertyPct: city.povertyPct ?? null,
+      povertyNationalPct: city.povertyNationalPct ?? null,
+      povertyYear: city.povertyYear ?? null,
+      povertyArea: city.povertyArea ?? null,
       regionGdpVsNationalPct: city.regionGdpVsNationalPct ?? null,
       regionGrowthPctYr: city.regionGrowthPctYr,
       regionGrowthFromYear: city.regionGrowthFromYear,

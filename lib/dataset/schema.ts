@@ -210,17 +210,24 @@ export const CITY_FIELDS = [
   "incomeYear",
   "incomeArea",
   "economySource",
+  // The share of residents in poverty (2026-11-28, owner: "people on
+  // benefits"), beside the country's.
+  "povertyPct",
+  "povertyNationalPct",
+  "povertyYear",
+  "povertyArea",
 ] as const;
 
 /** Whose local economy figures (a town's economySource), and the currency of its income. */
 export const ECONOMY_SOURCES: Record<
   string,
-  { text: string; currency: string; area: string; unemploymentDefinition?: string; incomeLabel?: string; incomeDefinition?: string; noUnemployment?: boolean }
+  { text: string; currency: string; area: string; unemploymentDefinition?: string; incomeLabel?: string; incomeDefinition?: string; noUnemployment?: boolean; povertyDefinition?: string; povertyLabel?: string }
 > = {
   US: {
     text: "Bureau of Labor Statistics, Local Area Unemployment Statistics (annual average); Census Bureau, American Community Survey 5-year estimates, median household income (public domain)",
     currency: "USD",
     area: "The US",
+    povertyDefinition: "Residents below the official US poverty threshold (by family size), American Community Survey 5-year estimates.",
   },
   GB: {
     text: "ONS claimant count (latest month) and Annual Survey of Hours and Earnings, residents' median pay, via Nomis (Open Government Licence)",
@@ -252,6 +259,8 @@ export const ECONOMY_SOURCES: Record<
     unemploymentDefinition: "The share of the labour force (people aged 15-74 working or looking for work) out of a job and looking for one - the municipality's, from the labour force survey.",
     incomeLabel: "Household income",
     incomeDefinition: "The average disposable income of households, adjusted for their size (standardised) - the municipality's.",
+    povertyLabel: "On social assistance",
+    povertyDefinition: "Residents receiving social assistance (bijstand, the Participation Act's minimum income), per 100 residents - the municipality's, from CBS' district key figures of that year.",
   },
   FR: {
     text: "INSEE: census 2023 (labour force) and Filosofi 2023 (standard of living), by commune (Licence Ouverte)",
@@ -259,6 +268,7 @@ export const ECONOMY_SOURCES: Record<
     area: "France",
     unemploymentDefinition: "Residents aged 15-64 who say they are out of work and looking for a job, as a share of those working or looking (census; higher than the official ILO rate, ~7.5% in France).",
     incomeLabel: "Median standard of living",
+    povertyDefinition: "Residents whose standard of living is below 60% of mainland France's median (Filosofi 2023), beside mainland France's share.",
     incomeDefinition: "The disposable income in the middle, after taxes and benefits, per consumption unit (the first adult counts 1, other people 14+ 0.5, children 0.3): half the residents have more, half less. Compared with mainland France's.",
   },
 };
@@ -426,6 +436,10 @@ export interface CityRecord {
   incomeYear?: string | null;
   incomeArea?: string | null;
   economySource?: string | null;
+  povertyPct?: number | null;
+  povertyNationalPct?: number | null;
+  povertyYear?: string | null;
+  povertyArea?: string | null;
 }
 
 /** What a city page's Yes and distance figures can show on its map, in

@@ -320,6 +320,24 @@ function localEconomyRows(e: CityExploreData["economy"], countryCode: string): K
     const row = scored(src.incomeLabel ?? "Household income", e.incomeVsNationalPct, money(e.incomeMedian), "city", SCALES.regionWealth, (n) => `${num(n)}% of national`, iAbout, `(${e.incomeVsNationalPct}% of national)`);
     rows.push(e.incomeArea ? { ...row, note: `For ${e.incomeArea}` } : row);
   }
+  // Poverty (2026-11-28), for the countries with local figures.
+  if (src.povertyDefinition) {
+    const pAbout = {
+      definition:
+        src.povertyDefinition +
+        (e.povertyYear ? ` ${e.povertyYear}.` : "") +
+        (e.povertyNationalPct != null ? ` ${src.area}: ${e.povertyNationalPct}%.` : "") +
+        (e.povertyArea ? ` The town has no figure of its own: this is ${e.povertyArea}'s.` : ""),
+      source: src.text,
+    };
+    const label = src.povertyLabel ?? "Poverty rate";
+    if (e.povertyPct == null || !e.povertyNationalPct) rows.push(missing(label, "city", pAbout));
+    else {
+      const ratio = (e.povertyPct / e.povertyNationalPct) * 100;
+      const row = scored(label, ratio, `${num(e.povertyPct, 1)}%`, "city", SCALES.crimeVsNational, (n) => `${num(n)}% of the national rate`, pAbout, `(${num(e.povertyPct / e.povertyNationalPct, 1)}× national)`);
+      rows.push(e.povertyArea ? { ...row, note: `For ${e.povertyArea}` } : row);
+    }
+  }
   return rows;
 }
 

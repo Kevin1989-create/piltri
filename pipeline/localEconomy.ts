@@ -28,6 +28,11 @@ export interface LocalEconomy {
   incomeVsNationalPct: number | null;
   incomeYear: string | null;
   incomeArea: string | null;
+  /** The share of residents in poverty, %, beside the country's. */
+  povertyPct?: number | null;
+  povertyNationalPct?: number | null;
+  povertyYear?: string | null;
+  povertyArea?: string | null;
   /** Whose figures (lib/dataset/schema.ts ECONOMY_SOURCES). */
   source: string | null;
 }
@@ -41,6 +46,10 @@ const EMPTY: LocalEconomy = {
   incomeVsNationalPct: null,
   incomeYear: null,
   incomeArea: null,
+  povertyPct: null,
+  povertyNationalPct: null,
+  povertyYear: null,
+  povertyArea: null,
   source: null,
 };
 
@@ -110,6 +119,25 @@ async function acsMedianIncome(): Promise<{ year: number; byGeo: Map<string, num
   return null;
 }
 
+/** ACS 5-year table B17001: people whose poverty status is known, and those below the line, by Census geography. */
+async function acsPoverty(year: number): Promise<Map<string, number> | null> {
+  try {
+    const file = await downloadOnce(`https://www2.census.gov/programs-surveys/acs/summary_file/${year}/table-based-SF/data/5YRData/acsdt5y${year}-b17001.dat`, `acs/acsdt5y${year}-b17001.dat`);
+    const lines = readFileSync(file, "utf8").split("\n");
+    const header = lines[0].split("|");
+    const [all, below] = [header.indexOf("B17001_E001"), header.indexOf("B17001_E002")];
+    const share = new Map<string, number>();
+    for (const line of lines.slice(1)) {
+      const c = line.split("|");
+      const n = Number(c[all]);
+      if (c[0] && n >= 100) share.set(c[0], Math.round((Number(c[below]) / n) * 1000) / 10);
+    }
+    return share;
+  } catch {
+    return null;
+  }
+}
+
 async function loadUnitedStates() {
   const gazZip = await downloadOnce("https://www2.census.gov/geo/docs/maps-data/data/gazetteer/2024_Gazetteer/2024_Gaz_place_national.zip", "census-gaz-place-2024.zip");
   const gazDir = path.join(WORK_DIR, "census-gaz-2024");
@@ -117,7 +145,8 @@ async function loadUnitedStates() {
   const cities = await blsAnnual("la.data.65.City");
   const counties = await blsAnnual("la.data.64.County", ["03", "04", "06"]);
   const income = await acsMedianIncome();
-  return cached(`economy-us-v2-${[...cities.values()][0]?.year}-${income?.year}`, async () => {
+  const poverty = income ? await acsPoverty(income.year) : null;
+  return cached(`economy-us-v3-${[...cities.values()][0]?.year}-${income?.year}`, async () => {
     // Census places by state: name, code, point.
     const places: Record<string, { name: string; geoid: string; lat: number; lng: number }[]> = {};
     for (const line of readFileSync(path.join(gazDir, "2024_Gaz_place_national.txt"), "utf8").split("\n").slice(1)) {
@@ -141,6 +170,7 @@ async function loadUnitedStates() {
       countyRate: Object.fromEntries([...counties].filter(([id]) => id.endsWith("03")).map(([id, v]) => [id.slice(5, 10), v])),
       nationalRate: national,
       income: income ? { year: income.year, byGeo: Object.fromEntries(income.byGeo) } : null,
+      poverty: poverty ? Object.fromEntries([...poverty].filter(([geo]) => /^(1600000US|0500000US|0100000US)/.test(geo))) : null,
     };
   });
 }
@@ -243,17 +273,19 @@ const MELODI = "https://api.insee.fr/melodi/file";
 const FR_PLACES = new Set(["FR", "GP", "MQ", "GF", "RE", "YT"]);
 
 async function loadFrance() {
-  return cached("economy-fr-v2-2023", async () => {
+  return cached("economy-fr-v3-2023", async () => {
     const filoDir = path.join(WORK_DIR, "insee-filosofi-2023");
     unzipOnce(await downloadOnce(`${MELODI}/DS_FILOSOFI_CC/DS_FILOSOFI_CC_2023_CSV_FR`, "insee/filosofi-cc-2023.zip"), filoDir, "DS_FILOSOFI_CC_2023_data.csv");
     const income: Record<string, number> = {};
-    let nationalIncome: number | null = null;
+    const poverty: Record<string, number> = {};
     for (const line of readFileSync(path.join(filoDir, "DS_FILOSOFI_CC_2023_data.csv"), "utf8").split(/\r?\n/)) {
-      if (!line.includes('"MED_SL"')) continue;
+      const measure = line.includes('"MED_SL"') ? "income" : line.includes('"PR_MD60"') ? "poverty" : null;
+      if (!measure) continue;
       const [geo, level, , , , , , , value] = line.replace(/"/g, "").split(";");
       if (!value) continue;
-      if (level === "COM" || level === "ARM") income[geo] = Number(value);
-      else if (level === "FRANCE" && geo === "FM") nationalIncome = Number(value);
+      const into = measure === "income" ? income : poverty;
+      if (level === "COM" || level === "ARM") into[geo] = Number(value);
+      else if (level === "FRANCE" && geo === "FM") into.national = Number(value);
     }
     // The census file is 1.2 GB unzipped: read straight from the zip.
     const zip = await downloadOnce(`${MELODI}/DS_RP_EMPLOI_LR_PRINC/DS_RP_EMPLOI_LR_PRINC_2023_CSV_FR`, "insee/rp-emploi-lr-princ-2023.zip");
@@ -272,7 +304,7 @@ async function loadFrance() {
     const unemployment: Record<string, number> = {};
     for (const [geo, n] of Object.entries(active)) if (n >= 200 && unemployed[geo] != null) unemployment[geo] = Math.round((unemployed[geo] / n) * 1000) / 10;
     log("economy", `France: unemployment for ${Object.keys(unemployment).length} communes, income for ${Object.keys(income).length}`);
-    return { unemployment, income, nationalIncome, year: "2023" };
+    return { unemployment, income, nationalIncome: income.national ?? null, poverty, year: "2023" };
   });
 }
 
@@ -308,7 +340,7 @@ async function cbsRows(table: string, filter: string): Promise<Record<string, un
 }
 
 async function loadNetherlands() {
-  return cached(`economy-nl-v1-${new Date().toISOString().slice(0, 7)}`, async () => {
+  return cached(`economy-nl-v2-${new Date().toISOString().slice(0, 7)}`, async () => {
     const unemployment: Record<string, number> = {};
     let unemploymentYear = "";
     for (const table of CBS_LABOUR_TABLES) {
@@ -329,6 +361,22 @@ async function loadNetherlands() {
     const residents: Record<string, number> = {};
     const names: Record<string, string> = {};
     let incomeYear = "";
+    // People on social assistance (bijstand), per 100 residents: the newest
+    // key figures that have them.
+    const assistance: Record<string, number> = {};
+    let assistanceYear = "";
+    for (const { id, year } of CBS_KEY_FIGURE_TABLES) {
+      const rows = await cbsRows(id, "startswith(WijkenEnBuurten,'GM') or startswith(WijkenEnBuurten,'NL')").catch(() => []);
+      if (!rows.some((r) => String(r.WijkenEnBuurten).startsWith("NL") && r.PersonenPerSoortUitkeringBijstand_87 != null)) continue;
+      for (const r of rows) {
+        const code = String(r.WijkenEnBuurten).trim();
+        const people = r.PersonenPerSoortUitkeringBijstand_87 as number | null;
+        const residentsHere = r.AantalInwoners_5 as number | null;
+        if (people != null && residentsHere) assistance[code.startsWith("NL") ? "national" : code] = Math.round((people / residentsHere) * 1000) / 10;
+      }
+      assistanceYear = String(year);
+      break;
+    }
     for (const { id, year } of CBS_KEY_FIGURE_TABLES) {
       const rows = await cbsRows(id, "startswith(WijkenEnBuurten,'GM') or startswith(WijkenEnBuurten,'NL')").catch(() => []);
       const national = rows.find((r) => String(r.WijkenEnBuurten).startsWith("NL"));
@@ -344,7 +392,7 @@ async function loadNetherlands() {
       break;
     }
     log("economy", `Netherlands: unemployment for ${Object.keys(unemployment).length - 1} municipalities (${unemploymentYear}), income for ${Object.keys(income).length - 1} (${incomeYear})`);
-    return { unemployment, unemploymentYear, income, incomeYear, residents, names };
+    return { unemployment, unemploymentYear, income, incomeYear, residents, names, assistance, assistanceYear };
   });
 }
 
@@ -463,7 +511,7 @@ export async function sampleLocalEconomy(
   /** The place's outline (its border, or its built-up area), if any. */
   outlineOf: (i: number) => EncodedBoundary | null
 ): Promise<LocalEconomy[]> {
-  return cached(`local-economy-v13-${pointsKey(places)}`, async () => {
+  return cached(`local-economy-v15-${pointsKey(places)}`, async () => {
     const usAdmin = new Map<number, { state: string; county: string }>();
     const countyNames = new Map<string, string>();
     // British places' council area (GeoNames' second level: Scotland's
@@ -645,6 +693,10 @@ export async function sampleLocalEconomy(
           incomeVsNationalPct: income && nl.income.national ? Math.round((income / nl.income.national) * 100) : null,
           incomeYear: income ? nl.incomeYear : null,
           incomeArea: income ? label : null,
+          povertyPct: nl.assistance[code] ?? null,
+          povertyNationalPct: nl.assistance[code] == null ? null : nl.assistance.national ?? null,
+          povertyYear: nl.assistance[code] == null ? null : nl.assistanceYear,
+          povertyArea: nl.assistance[code] == null ? null : label,
           source: "NL",
         };
       }
@@ -652,6 +704,7 @@ export async function sampleLocalEconomy(
         const code = frCommuneOf.get(p.geonameId) ?? "";
         const rate = fr.unemployment[code];
         const income = fr.income[code];
+        const poverty = fr.poverty[code];
         if (rate == null && income == null) return EMPTY;
         own++;
         return {
@@ -663,6 +716,10 @@ export async function sampleLocalEconomy(
           incomeVsNationalPct: income && fr.nationalIncome ? Math.round((income / fr.nationalIncome) * 100) : null,
           incomeYear: income ? fr.year : null,
           incomeArea: null,
+          povertyPct: poverty ?? null,
+          povertyNationalPct: poverty == null ? null : fr.poverty.national ?? null,
+          povertyYear: poverty == null ? null : fr.year,
+          povertyArea: null,
           source: "FR",
         };
       }
@@ -699,6 +756,13 @@ export async function sampleLocalEconomy(
           incomeVsNationalPct: incomeValue && nationalIncome ? Math.round((incomeValue / nationalIncome) * 100) : null,
           incomeYear: incomeValue && us.income ? `${us.income.year - 4}-${us.income.year}` : null,
           incomeArea: incomeValue && !placeIncome ? countyName : null,
+          ...(() => {
+            const own = place ? us.poverty?.[`1600000US${place.geoid}`] : undefined;
+            const value = own ?? (countyFips ? us.poverty?.[`0500000US${countyFips}`] : undefined);
+            return value == null || !us.income
+              ? {}
+              : { povertyPct: value, povertyNationalPct: us.poverty?.["0100000US"] ?? null, povertyYear: `${us.income.year - 4}-${us.income.year}`, povertyArea: own == null ? countyName : null };
+          })(),
           source: "US",
         };
       }
