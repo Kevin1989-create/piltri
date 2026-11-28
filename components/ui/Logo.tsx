@@ -57,7 +57,7 @@ export function Logo({ size = "nav", withTagline = false, href = "/", className 
   const hitSize = size === "wordmark" ? "h-24 min-w-[12rem]" : "h-12 min-w-[6rem]";
 
   const mark = (
-    <span className={cn("wordmark-split font-serif font-normal select-none", textSizeClass, className)}>
+    <span className={cn("wordmark-split font-serif font-normal select-none", textSizeClass, size === "nav" && "-ml-[0.036em] md:ml-0", className)}>
       <span className="text-ink-900">Pil</span>
       <span className="text-piltri-amber">tri</span>
     </span>
