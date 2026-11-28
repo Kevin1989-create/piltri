@@ -69,9 +69,9 @@ export function Logo({ size = "nav", withTagline = false, href = "/", className 
         <a
           href={href}
           aria-label="Piltri home"
-          // The letters start at the box's left edge (2026-11-28, owner: the logo
-          // sat right of the page's text) - same left line as each page.
-          className={cn("cursor-pointer no-underline select-none flex items-center", size === "wordmark" ? "justify-center" : "justify-start", hitSize)}
+          // Phones: the letters start at the box's left edge, on the page's left
+          // line (2026-11-28, owner); larger screens: centred, as before.
+          className={cn("cursor-pointer no-underline select-none flex items-center", size === "wordmark" ? "justify-center" : "justify-start md:justify-center", hitSize)}
         >
           <span style={{ display: "inline-block", transform: `translateY(${NUDGE_DOWN_PX}px)` }}>{mark}</span>
         </a>

@@ -166,7 +166,7 @@ export function SearchBar({
   // dropping the default costs nothing there.
   return (
     <div className={cn("relative", className)}>
-      {hero && <SearchIcon aria-hidden className="pointer-events-none absolute left-4 sm:left-5 top-1/2 h-5 w-5 sm:h-6 sm:w-6 -translate-y-1/2 text-piltri-amber" />}
+      {hero && <SearchIcon aria-hidden className="pointer-events-none absolute left-3.5 sm:left-5 top-1/2 h-5 w-5 sm:h-6 sm:w-6 -translate-y-1/2 text-piltri-amber" />}
       <input
         ref={inputRef}
         type="text"
@@ -189,7 +189,7 @@ export function SearchBar({
           "placeholder:text-ink-300 focus:outline-none transition-[colors,box-shadow]",
           hero
             ? cn(
-                "h-[60px] sm:h-16 rounded-2xl border border-ink-900/10 pl-12 sm:pl-14 pr-[4.25rem] sm:pr-36 text-[17px] sm:text-lg placeholder:text-ink-500",
+                "h-[60px] sm:h-16 rounded-2xl border border-ink-900/10 pl-11 sm:pl-14 pr-16 sm:pr-36 text-[17px] sm:text-lg placeholder:text-ink-500 placeholder:text-[15px] sm:placeholder:text-lg",
                 // A warm lift, and an amber glow while typing.
                 "shadow-[0_1px_2px_rgba(30,26,22,0.06),0_14px_36px_-12px_rgba(150,96,15,0.35)]",
                 "focus:border-piltri-amber/60 focus:shadow-[0_0_0_4px_rgba(186,117,23,0.16),0_14px_36px_-12px_rgba(150,96,15,0.4)]"
