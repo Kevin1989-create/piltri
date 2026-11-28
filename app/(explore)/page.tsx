@@ -17,8 +17,8 @@ import { cn } from "@/lib/cn";
  *
  *  Exactly one screen, never a scroll (2026-11-21/22, owner): the page is
  *  the screen's height and tightens on short screens (the max-height
- *  steps). On a phone the search comes right after the name, the ways in
- *  fill what's left, today's places along the bottom; on a laptop the
+ *  steps). On a phone everything sits in the middle of the screen: the
+ *  name, the search, the ways in as small pills, today's places; on a laptop the
  *  intro, search and today's places on the left, the ways in on the right. */
 
 const WAYS_IN: { href: string; title: string; text: string; Icon: ComponentType<SVGProps<SVGSVGElement>>; wide?: boolean }[] = [
@@ -37,7 +37,7 @@ export default function ExploreLandingPage() {
 
       <div
         className={cn(
-          "flex-1 min-h-0 w-full mx-auto flex flex-col lg:justify-center pt-5 pb-3 sm:pt-10 sm:pb-8 lg:pb-16",
+          "flex-1 min-h-0 w-full mx-auto flex flex-col justify-center pt-3 pb-6 sm:pt-10 sm:pb-8 lg:pb-16",
           "[@media(max-height:700px)]:pt-3 [@media(max-height:700px)]:pb-2",
           PAGE_WIDTH,
           PAGE_GUTTER
@@ -45,9 +45,9 @@ export default function ExploreLandingPage() {
       >
         <div
           className={cn(
-            "flex-1 min-h-0 grid gap-5 sm:gap-7 grid-rows-[auto_auto_minmax(0,1fr)] [grid-template-areas:'intro'_'ways'_'picks']",
+            "grid gap-7 sm:gap-7 [grid-template-areas:'intro'_'ways'_'picks']",
             "lg:flex-none lg:grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:[grid-template-areas:'intro_ways'_'picks_ways'] lg:gap-x-16 lg:gap-y-5",
-            "[@media(max-height:700px)]:gap-3"
+            "[@media(max-height:700px)]:gap-5"
           )}
         >
           <section className="[grid-area:intro] min-w-0">
@@ -60,15 +60,14 @@ export default function ExploreLandingPage() {
               Find your Piltri.
             </h1>
             {/* 2026-11-22, owner: "To move we need sparks, love, passions...
-             *  and also facts". Phones keep the promise short so the search
-             *  stays near the top. */}
+             *  and also facts". Phones keep the promise short. */}
             <p className={cn("mt-3 sm:mt-5 max-w-xl text-[15px] sm:text-lg text-ink-700 leading-snug sm:leading-relaxed", "[@media(max-height:700px)]:mt-2 [@media(max-height:700px)]:sm:text-base")}>
               <span className="hidden sm:inline">
                 Every move starts with a spark - a love, a passion, a dream of somewhere new. Piltri brings what makes it last: the facts.{" "}
               </span>
               Every town on Earth, scored on safety, economy, environment and quality of life.
             </p>
-            <div className={cn("mt-5 sm:mt-8 max-w-xl", "[@media(max-height:700px)]:mt-3")}>
+            <div className={cn("mt-6 sm:mt-8 max-w-xl", "[@media(max-height:700px)]:mt-4")}>
               <SearchBar autoFocus variant="hero" placeholder="Where could home be?" />
               <p className="mt-2.5 pl-1 text-[13px] text-ink-500">{places} towns and cities, free and open data.</p>
             </div>
@@ -79,28 +78,42 @@ export default function ExploreLandingPage() {
             <h2 id="ways-in" className="text-sm text-ink-500">
               Or start with
             </h2>
-            <ul className="mt-2 sm:mt-3 grid grid-cols-2 gap-2 sm:gap-3">
+            {/* Phones: small pills - the search stays the one big thing. */}
+            <ul className="mt-2.5 flex flex-wrap gap-2 sm:hidden">
+              {WAYS_IN.map(({ href, title, Icon }) => (
+                <li key={href}>
+                  <Link
+                    href={href}
+                    className="flex items-center gap-1.5 rounded-full border border-ink-900/10 bg-surface py-1.5 pl-2.5 pr-3.5 text-[14px] text-ink-900 outline-none transition-colors active:bg-piltri-amber-tint focus-visible:ring-2 focus-visible:ring-piltri-amber/40"
+                  >
+                    <Icon aria-hidden className="h-4 w-4 text-piltri-amber" />
+                    {title}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <ul className="mt-3 hidden sm:grid grid-cols-2 gap-3">
               {WAYS_IN.map(({ href, title, text, Icon, wide }) => (
                 <li key={href} className={cn(wide && "col-span-2")}>
                   <Link
                     href={href}
                     className={cn(
-                      "group flex h-full items-center gap-2.5 rounded-xl border border-ink-900/[0.08] bg-surface px-2.5 py-2 sm:gap-3 sm:items-start sm:p-4",
+                      "group flex h-full items-start gap-3 rounded-xl border border-ink-900/[0.08] bg-surface p-4",
                       "[@media(max-height:700px)]:sm:p-3",
                       "outline-none transition-[border-color,box-shadow] duration-150",
                       "hover:border-piltri-amber/40 hover:shadow-[0_8px_24px_-10px_rgba(150,96,15,0.3)] focus-visible:border-piltri-amber focus-visible:ring-2 focus-visible:ring-piltri-amber/30"
                     )}
                   >
-                    <span className="flex h-8 w-8 sm:h-9 sm:w-9 flex-shrink-0 items-center justify-center rounded-lg bg-piltri-amber-tint text-piltri-amber transition-colors group-hover:bg-piltri-amber group-hover:text-white">
-                      <Icon className="h-[18px] w-[18px] sm:h-5 sm:w-5" />
+                    <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-piltri-amber-tint text-piltri-amber transition-colors group-hover:bg-piltri-amber group-hover:text-white">
+                      <Icon className="h-5 w-5" />
                     </span>
                     <span className="min-w-0">
-                      <span className="block text-[15px] font-medium leading-tight text-ink-900 sm:text-base">{title}</span>
+                      <span className="block text-base font-medium leading-tight text-ink-900">{title}</span>
                       <span
                         className={cn(
-                          "mt-0.5 block text-xs leading-snug text-ink-500 sm:text-[13px]",
-                          // With room for it (phones under 660px tall: the name alone, to fit one screen).
-                          "hidden [@media(min-height:660px)]:block [@media(max-height:600px)]:sm:hidden"
+                          "mt-0.5 block text-[13px] leading-snug text-ink-500",
+                          // Unless the screen is short.
+                          "[@media(max-height:600px)]:hidden"
                         )}
                       >
                         {text}
@@ -114,7 +127,7 @@ export default function ExploreLandingPage() {
 
           {/* Today's places: always one line - it scrolls sideways, fading
            *  out at the edge, rather than wrap. */}
-          <div className="[grid-area:picks] min-w-0 flex items-center gap-3 self-end lg:self-start">
+          <div className="[grid-area:picks] min-w-0 flex items-center gap-3 lg:self-start">
             <span className="flex-shrink-0 text-sm text-ink-500">Today, try</span>
             <div className="no-scrollbar min-w-0 flex flex-nowrap gap-1.5 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,black_85%,transparent)]">
               <DailyPicks chipClassName="flex-shrink-0 whitespace-nowrap rounded-full border border-ink-900/10 bg-surface px-3 py-1 text-[13px] text-ink-900 transition-colors hover:border-piltri-amber hover:text-piltri-amber-dark" />

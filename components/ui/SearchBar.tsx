@@ -189,7 +189,7 @@ export function SearchBar({
           "placeholder:text-ink-300 focus:outline-none transition-[colors,box-shadow]",
           hero
             ? cn(
-                "h-14 sm:h-16 rounded-2xl border border-ink-900/10 pl-12 sm:pl-14 pr-[4.25rem] sm:pr-36 text-[17px] sm:text-lg placeholder:text-ink-500",
+                "h-[60px] sm:h-16 rounded-2xl border border-ink-900/10 pl-12 sm:pl-14 pr-[4.25rem] sm:pr-36 text-[17px] sm:text-lg placeholder:text-ink-500",
                 // A warm lift, and an amber glow while typing.
                 "shadow-[0_1px_2px_rgba(30,26,22,0.06),0_14px_36px_-12px_rgba(150,96,15,0.35)]",
                 "focus:border-piltri-amber/60 focus:shadow-[0_0_0_4px_rgba(186,117,23,0.16),0_14px_36px_-12px_rgba(150,96,15,0.4)]"
@@ -213,7 +213,7 @@ export function SearchBar({
           aria-label="Search"
           className={cn(
             "absolute right-2 top-1/2 -translate-y-1/2 flex items-center justify-center gap-2 rounded-xl bg-piltri-amber text-white",
-            "h-10 w-12 sm:h-12 sm:w-auto sm:px-5 text-base font-medium",
+            "h-11 w-12 sm:h-12 sm:w-auto sm:px-5 text-base font-medium",
             "transition-colors hover:bg-piltri-amber-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-piltri-amber focus-visible:ring-offset-2"
           )}
         >
