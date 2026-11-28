@@ -298,7 +298,10 @@ function localEconomyRows(e: CityExploreData["economy"], countryCode: string): K
       (e.unemploymentArea ? ` The town has no figure of its own: this is ${e.unemploymentArea}'s.` : ""),
     source: src.text,
   };
-  if (e.unemploymentPct == null || !e.unemploymentNationalPct) rows.push(missing("Unemployment", "city", uAbout));
+  // A country without local unemployment figures (Spain) shows no row for it.
+  if (src.noUnemployment) {
+    // nothing
+  } else if (e.unemploymentPct == null || !e.unemploymentNationalPct) rows.push(missing("Unemployment", "city", uAbout));
   else {
     const ratio = (e.unemploymentPct / e.unemploymentNationalPct) * 100;
     const row = scored("Unemployment", ratio, `${num(e.unemploymentPct, 1)}%`, "city", SCALES.crimeVsNational, (n) => `${num(n)}% of the national rate`, uAbout, `(${num(e.unemploymentPct / e.unemploymentNationalPct, 1)}× national)`);

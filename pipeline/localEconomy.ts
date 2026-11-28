@@ -1,5 +1,5 @@
 import { spawn } from "child_process";
-import { readFileSync } from "fs";
+import { createReadStream, readFileSync } from "fs";
 import { createInterface } from "readline";
 import path from "path";
 import { haversineKm } from "@/lib/geo";
@@ -348,6 +348,55 @@ async function loadNetherlands() {
   });
 }
 
+// ---- Spain -------------------------------------------------------------------
+
+/**
+ * INE's Atlas de distribución de renta de los hogares (from tax records):
+ * the median income per consumption unit of every municipality, the latest
+ * year, beside Spain's (from the Atlas' press release, the only place INE
+ * publishes the national figure). A village has its municipality's figure,
+ * marked as such; the municipality's largest place has it as its own.
+ * Spain publishes no unemployment rate by municipality.
+ */
+async function loadSpain() {
+  return cached(`economy-es-v2-${new Date().toISOString().slice(0, 7)}`, async () => {
+    const file = await downloadOnce("https://www.ine.es/jaxiT3/files/t/es/csv_bdsc/30824.csv", `ine/adrh-30824-${new Date().toISOString().slice(0, 7)}.csv`);
+    const income: Record<string, number> = {};
+    let year = 0;
+    const lines = createInterface({ input: createReadStream(file, "utf8"), crlfDelay: Infinity });
+    const byYear = new Map<number, Record<string, number>>();
+    for await (const line of lines) {
+      // Municipalities only (no district or section), the median per consumption unit.
+      const m = /^(\d{5}) [^;]*;;;Mediana de la renta por unidad de consumo;(\d{4});([\d.]+)$/.exec(line);
+      if (!m) continue;
+      const y = Number(m[2]);
+      if (!byYear.has(y)) byYear.set(y, {});
+      byYear.get(y)![m[1]] = Number(m[3].replace(/\./g, ""));
+    }
+    year = Math.max(...byYear.keys());
+    Object.assign(income, byYear.get(year));
+    // Spain's: the press release's table (its indicators' labels, then their
+    // values as [previous year, this year, change] triples).
+    let national: number | null = null;
+    try {
+      const html = await (await fetchWithRetry(`https://ine.es/dyngs/Prensa/ADRH${year}.htm`)).text();
+      const labels = /\[([^\[\]]*"Mediana de la renta por unidad de consumo"[^\[\]]*)\]/.exec(html)?.[1];
+      const data = /"data":\s*\[([^\]]*)\]/.exec(html.slice(html.indexOf("Mediana de la renta por unidad de consumo")))?.[1];
+      const values = data ? (JSON.parse(`[${data}]`) as string[]) : [];
+      // The labels start with the columns' (two years and the change).
+      const all = labels ? (JSON.parse(`[${labels}]`) as string[]) : [];
+      const index = all.slice(all.length - values.length / 3).indexOf("Mediana de la renta por unidad de consumo");
+      const value = index >= 0 ? values[index * 3 + 1] : undefined;
+      if (value && /^\d{1,3}(\.\d{3})+$/.test(value)) national = Number(value.replace(/\./g, ""));
+    } catch {
+      // No national figure: the towns' incomes are shown without it.
+    }
+    if (national == null) console.log(`::warning::Spain's national median income for ${year} not found in INE's press release`);
+    log("economy", `Spain: income for ${Object.keys(income).length} municipalities (${year}), Spain ${national}`);
+    return { income, national, year: String(year) };
+  });
+}
+
 // ---- All countries ----------------------------------------------------------
 
 export async function sampleLocalEconomy(
@@ -355,7 +404,7 @@ export async function sampleLocalEconomy(
   /** The place's outline (its border, or its built-up area), if any. */
   outlineOf: (i: number) => EncodedBoundary | null
 ): Promise<LocalEconomy[]> {
-  return cached(`local-economy-v9-${pointsKey(places)}`, async () => {
+  return cached(`local-economy-v11-${pointsKey(places)}`, async () => {
     const usAdmin = new Map<number, { state: string; county: string }>();
     const countyNames = new Map<string, string>();
     // British places' council area (GeoNames' second level: Scotland's
@@ -364,6 +413,7 @@ export async function sampleLocalEconomy(
     const gbCouncilOf = new Map<number, string>();
     const frCommuneOf = new Map<number, string>();
     const nlMunicipalityOf = new Map<number, string>();
+    const esMunicipalityOf = new Map<number, string>();
     for (const line of readFileSync(await downloadOnce("https://download.geonames.org/export/dump/admin2Codes.txt", "admin2Codes.txt"), "utf8").split("\n")) {
       const [code, name] = line.split("\t");
       if (code?.startsWith("US.")) countyNames.set(code.slice(3), name);
@@ -377,6 +427,8 @@ export async function sampleLocalEconomy(
       // French places' INSEE commune code.
       else if (FR_PLACES.has(c[8]) && c[13]) frCommuneOf.set(Number(c[0]), c[13]);
       else if (c[8] === "NL" && c[11]) nlMunicipalityOf.set(Number(c[0]), `GM${c[11]}`);
+      // Spain: GeoNames' admin3 is INE's municipality code.
+      else if (c[8] === "ES" && /^\d{5}$/.test(c[12] ?? "")) esMunicipalityOf.set(Number(c[0]), c[12]);
     }
     const us = places.some((p) => p.countryCode === "US") ? await loadUnitedStates() : null;
     if (us) {
@@ -385,6 +437,13 @@ export async function sampleLocalEconomy(
     }
     const fr = places.some((p) => FR_PLACES.has(p.countryCode)) ? await loadFrance() : null;
     const nl = places.some((p) => p.countryCode === "NL") ? await loadNetherlands() : null;
+    const es = places.some((p) => p.countryCode === "ES") ? await loadSpain() : null;
+    // Each Spanish municipality's largest place: its figure is that place's own.
+    const esMain = new Map<string, number>();
+    places.forEach((p, i) => {
+      const code = p.countryCode === "ES" ? esMunicipalityOf.get(p.geonameId) : undefined;
+      if (code && (esMain.get(code) == null || p.population > places[esMain.get(code)!].population)) esMain.set(code, i);
+    });
     const gb = places.some((p) => p.countryCode === "GB") ? await loadEnglandWales() : null;
     const grid = gb ? await englandWalesNeighbourhoods() : null;
     // England and Wales' rate: every neighbourhood's claimants over its residents aged 16-64.
@@ -445,6 +504,22 @@ export async function sampleLocalEconomy(
           incomeYear: income ? gb.payYear : null,
           incomeArea: income ? councilLabel : null,
           source: "GB",
+        };
+      }
+      if (es && p.countryCode === "ES") {
+        const code = esMunicipalityOf.get(p.geonameId) ?? "";
+        const income = es.income[code];
+        if (income == null) return EMPTY;
+        const main = esMain.get(code) === i;
+        if (main) own++;
+        else area++;
+        return {
+          ...EMPTY,
+          incomeMedian: income,
+          incomeVsNationalPct: es.national ? Math.round((income / es.national) * 100) : null,
+          incomeYear: es.year,
+          incomeArea: main ? null : `the municipality of ${places[esMain.get(code)!].cityName}`,
+          source: "ES",
         };
       }
       if (nl && p.countryCode === "NL") {
@@ -530,4 +605,4 @@ export async function sampleLocalEconomy(
   });
 }
 
-export const LOCAL_ECONOMY_SOURCE = "US: Bureau of Labor Statistics, Local Area Unemployment Statistics; Census Bureau, American Community Survey 5-year estimates (public domain). Great Britain: ONS claimant count and Annual Survey of Hours and Earnings, via Nomis (Open Government Licence). France: INSEE census 2023 and Filosofi 2023 (Licence Ouverte). Netherlands: CBS regional labour force and district key figures (CC BY 4.0)";
+export const LOCAL_ECONOMY_SOURCE = "US: Bureau of Labor Statistics, Local Area Unemployment Statistics; Census Bureau, American Community Survey 5-year estimates (public domain). Great Britain: ONS claimant count and Annual Survey of Hours and Earnings, via Nomis (Open Government Licence). France: INSEE census 2023 and Filosofi 2023 (Licence Ouverte). Netherlands: CBS regional labour force and district key figures (CC BY 4.0). Spain: INE Atlas de distribución de renta de los hogares";

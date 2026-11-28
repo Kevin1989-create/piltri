@@ -215,7 +215,7 @@ export const CITY_FIELDS = [
 /** Whose local economy figures (a town's economySource), and the currency of its income. */
 export const ECONOMY_SOURCES: Record<
   string,
-  { text: string; currency: string; area: string; unemploymentDefinition?: string; incomeLabel?: string; incomeDefinition?: string }
+  { text: string; currency: string; area: string; unemploymentDefinition?: string; incomeLabel?: string; incomeDefinition?: string; noUnemployment?: boolean }
 > = {
   US: {
     text: "Bureau of Labor Statistics, Local Area Unemployment Statistics (annual average); Census Bureau, American Community Survey 5-year estimates, median household income (public domain)",
@@ -229,6 +229,14 @@ export const ECONOMY_SOURCES: Record<
     unemploymentDefinition: "People claiming unemployment-related benefits (Jobseeker's Allowance, or Universal Credit while looking for work), as a share of residents aged 16-64.",
     incomeLabel: "Median pay",
     incomeDefinition: "The gross annual pay in the middle of the council area's working residents: half earn more, half less - before tax.",
+  },
+  ES: {
+    text: "INE: Atlas de distribución de renta de los hogares (from tax records), by municipality",
+    currency: "EUR",
+    area: "Spain",
+    noUnemployment: true,
+    incomeLabel: "Median income",
+    incomeDefinition: "The net income in the middle, per consumption unit (the first adult counts 1, other people 14+ 0.5, children 0.3): half the residents have more, half less - the municipality's.",
   },
   NL: {
     text: "CBS: Arbeidsdeelname, regionale indeling (labour force survey) and Kerncijfers wijken en buurten, by municipality (CC BY 4.0)",
