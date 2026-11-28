@@ -1,13 +1,12 @@
 # Rebuilds Piltri's precomputed dataset from free bulk sources, puts its
 # files on Cloudflare Pages (where the site reads them since 2026-11-13),
-# publishes it to Supabase Storage (the switch), then triggers a Vercel
-# deploy. See pipeline/README.md.
+# publishes it to Supabase Storage (the switch), then redeploys the site
+# ("Deploy site", Cloudflare Pages). See pipeline/README.md.
 #
 # One-time setup - repository secrets (GitHub -> Settings -> Secrets and
 # variables -> Actions):
 #   NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY  (same as .env.local)
-#   VERCEL_DEPLOY_HOOK_URL  (Vercel -> Project -> Settings -> Git -> Deploy
-#                            Hooks, branch "main")
+#   and those "Deploy site" lists.
 #   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID  (Cloudflare Pages; without
 #                            them the Cloudflare step is skipped)
 name: Refresh dataset
@@ -29,7 +28,6 @@ jobs:
       OVERTURE_WORKERS: "4"
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-      VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
@@ -96,8 +94,11 @@ jobs:
         run: |
           node scripts/stage-data-site.mjs .data-site "$(ls -d "$PIPELINE_CACHE_DIR"/out/*/ | sort | tail -n 1)"
           npx --yes wrangler@4 pages project create piltri-data --production-branch=main || true
-          npx --yes wrangler@4 pages deploy .data-site --project-name=piltri-data --branch=main --commit-dirty=true
+          cd .data-site && npx --yes wrangler@4 pages deploy . --project-name=piltri-data --branch=main --commit-dirty=true
       - run: npm run pipeline:publish
-      - name: Deploy the site with the new dataset
-        if: ${{ env.VERCEL_DEPLOY_HOOK_URL != '' }}
-        run: curl -fsS -X POST "$VERCEL_DEPLOY_HOOK_URL"
+
+  # The site, rebuilt with the new dataset.
+  site:
+    needs: refresh
+    uses: ./.github/workflows/deploy-site.yml
+    secrets: inherit

@@ -1,4 +1,4 @@
-import { RESOURCE_LINK_CATEGORIES, type ResourceLinkCategory } from "@/lib/types";
+import { RESOURCE_LINK_CATEGORIES, type ResourceLinkCategory } from "./types";
 
 /** What a curated resource link may hold - shared by the admin routes
  *  (one link, and many at once). */

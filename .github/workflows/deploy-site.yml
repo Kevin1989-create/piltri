@@ -1,0 +1,57 @@
+# Builds the site and puts it live on Cloudflare Pages (project "piltri";
+# since 2026-11-28, when it left Vercel). Runs on every push to main, by
+# hand, and after each "Refresh dataset" (with the new dataset). The pages
+# are static files (next.config.js: output "export"); functions/api are
+# the few server routes, which read the project's secrets set here.
+#
+# Repository secrets (GitHub -> Settings -> Secrets and variables -> Actions):
+#   CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID   (as for the data)
+#   NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+#   NEXT_PUBLIC_SUPABASE_ANON_KEY  (accounts; public by design)
+#   ADMIN_PASSWORD                 (the /admin page)
+name: Deploy site
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**/*.md"]
+  workflow_dispatch: {}
+  workflow_call: {}
+
+concurrency:
+  group: deploy-site
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      NEXT_PUBLIC_DATA_URL: ${{ vars.NEXT_PUBLIC_DATA_URL || 'https://piltri-data.pages.dev' }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      # Without the data host every dataset file would be in out/ - far over
+      # Cloudflare Pages' 20,000 files.
+      - name: Check the build
+        run: test ! -d out/data
+      - name: Server settings (the functions' secrets)
+        run: |
+          npx --yes wrangler@4 pages project create piltri --production-branch=main || true
+          node -e 'const k=["NEXT_PUBLIC_SUPABASE_URL","SUPABASE_SERVICE_ROLE_KEY","ADMIN_PASSWORD"];const o={};for(const n of k)if(process.env[n])o[n]=process.env[n];require("fs").writeFileSync(process.env.RUNNER_TEMP+"/secrets.json",JSON.stringify(o))'
+          npx --yes wrangler@4 pages secret bulk "$RUNNER_TEMP/secrets.json" --project-name=piltri
+          rm "$RUNNER_TEMP/secrets.json"
+      - name: Put the site live
+        run: npx --yes wrangler@4 pages deploy out --project-name=piltri --branch=main --commit-dirty=true --compatibility-date=2026-11-01

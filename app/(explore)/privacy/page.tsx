@@ -48,7 +48,7 @@ export default function PrivacyPage() {
             its two ends are sent to the OpenStreetMap community&apos;s routing service. When you search an address on a city&apos;s map, what you
             type is sent to Photon, Komoot&apos;s search over OpenStreetMap, along with the area of that city - not your account, and not where you
             are. A place&apos;s photo comes straight from Wikimedia Commons (no address of the page you&apos;re on is sent with it). The site is
-            hosted by Vercel, and the figures about each place by Cloudflare; both keep the usual short-lived server logs.
+            hosted by Cloudflare, which keeps the usual short-lived server logs.
           </p>
         </article>
       </div>

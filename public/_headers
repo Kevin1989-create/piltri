@@ -1,0 +1,12 @@
+# Cloudflare Pages response headers.
+# Search engines stay out until the site is ready (see next.config.js).
+/*
+  X-Robots-Tag: noindex, nofollow
+
+# Next's build files are named after their contents: never change.
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Local development's dataset copy (production reads it from the data host).
+/data/*
+  Cache-Control: public, max-age=31536000, immutable

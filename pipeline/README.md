@@ -21,8 +21,8 @@ Test a local build on the site without publishing it:
 
 Refreshes run automatically once a month via
 `.github/workflows/refresh-dataset.yml`, which builds, publishes and then
-triggers a Vercel deploy (repo secrets: `NEXT_PUBLIC_SUPABASE_URL`,
-`SUPABASE_SERVICE_ROLE_KEY`, `VERCEL_DEPLOY_HOOK_URL`). Any other deploy
+redeploys the site ("Deploy site", Cloudflare Pages - repo secrets in
+DEPLOYMENT.md). Any other deploy
 also picks up the latest published dataset.
 
 ## Sources (all free, no API keys)

@@ -1,0 +1,16 @@
+# Cloudflare Pages redirects (the site's old addresses - pages used to
+# live under /explore/, see lib/urls.ts). The query string is passed along,
+# and each page still reads an older link's parameters.
+/explore                  /           301
+/explore/results          /city       301
+/explore/report           /report     301
+/explore/compare          /compare    301
+/explore/discover         /search     301
+/explore/discover/results /search     301
+/search/results           /search     301
+/explore/country-report   /country    301
+/explore/settings         /settings   301
+/explore/score-settings   /settings   301
+/explore/weights          /settings   301
+/score-settings           /settings   301
+/explore/sources          /sources    301

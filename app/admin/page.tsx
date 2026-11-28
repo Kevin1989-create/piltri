@@ -16,7 +16,7 @@ interface Status {
  *  the Resources link editor. Every city's data is computed offline by
  *  the pipeline (pipeline/README.md) and published as static files - there
  *  is no per-city cache, warm-up job or backfill left to manage here.
- *  Password-gated via ADMIN_PASSWORD (lib/adminAuth.ts). */
+ *  Password-gated via ADMIN_PASSWORD (functions/api/admin, lib/cloudflare/functions.ts). */
 export default function AdminPage() {
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [password, setPassword] = useState("");

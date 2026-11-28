@@ -1,7 +1,9 @@
 # Deployment
 
-Piltri runs on free tiers only: Vercel (site + CDN), Supabase (Resources
-links table + public dataset bucket), GitHub Actions (monthly data refresh).
+Piltri runs on free tiers only: Cloudflare Pages (the site, its few server
+routes, and the dataset's files), Supabase (accounts, Resources links, the
+dataset manifest), GitHub Actions (deploys and the monthly data refresh).
+The site left Vercel on 2026-11-28.
 
 ## Supabase
 
@@ -11,49 +13,54 @@ links table + public dataset bucket), GitHub Actions (monthly data refresh).
 3. Project Settings -> API Keys: copy the project URL
    (`NEXT_PUBLIC_SUPABASE_URL`) and a **secret** key, `sb_secret_...`
    (`SUPABASE_SERVICE_ROLE_KEY` - server/pipeline only, never client-side).
-   The legacy JWT keys (`anon`, `service_role`) are disabled and unused.
-   To rotate: create a new secret key, update it in `.env.local`, Vercel
-   (then redeploy) and the GitHub secret, then delete the old one.
+   To rotate: create a new secret key, update it in `.env.local` and the
+   GitHub secret, run "Deploy site", then delete the old one.
 
 ## Data
 
 `npm run pipeline` (locally or via the GitHub workflow) builds and publishes
 the dataset - see `pipeline/README.md`. The site can't build until at least
-one dataset has been published.
+one dataset has been published. The dataset's files are served by the
+Cloudflare Pages project `piltri-data` (https://piltri-data.pages.dev).
 
-## Vercel
+## The site (Cloudflare Pages project `piltri`)
 
-1. Import the GitHub repo (framework preset: Next.js).
-2. Environment variables: `NEXT_PUBLIC_SUPABASE_URL`,
-   `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_PASSWORD`.
-3. Every push to `main` deploys. The build (`prebuild`) downloads the
-   current dataset from Supabase and serves it as static files.
-4. Settings -> Git -> Deploy Hooks: create one for branch `main`; store its
-   URL as the GitHub secret `VERCEL_DEPLOY_HOOK_URL` so the monthly data
-   refresh redeploys the site.
-5. Every deployment keeps its own copy of the dataset (~350 MB), and the
-   Hobby plan has 10 GB of deployment storage: push in batches, not commit
-   by commit. Over the limit Vercel can block new deployments until old
-   ones are deleted (it deletes them itself, keeping the latest few).
+- The pages are static files: `next.config.js` has `output: "export"`, and
+  `npm run build` writes them to `out/`. Old-address redirects are in
+  `public/_redirects`, response headers (noindex) in `public/_headers`.
+- The server routes (`/api/...`: account deletion, admin, Resources links)
+  are Cloudflare Pages Functions in `functions/api`, sharing
+  `lib/cloudflare/functions.ts`. They read the project's secrets
+  (`NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
+  `ADMIN_PASSWORD`), which the deploy sets from the GitHub secrets.
+- `.github/workflows/deploy-site.yml` ("Deploy site") builds and deploys on
+  every push to `main`, by hand, and after each "Refresh dataset".
+- Locally: `npm run dev` (no `/api` routes), or the real thing:
+  `npm run build` then `npx wrangler pages dev out`, with the three secrets
+  in a `.dev.vars` file (git-ignored).
 
 ## GitHub Actions secrets
 
 `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
-`VERCEL_DEPLOY_HOOK_URL` (Settings -> Secrets and variables -> Actions).
-The workflow `.github/workflows/refresh-dataset.yml` runs monthly and can be
-started by hand from the Actions tab.
+`NEXT_PUBLIC_SUPABASE_ANON_KEY`, `ADMIN_PASSWORD`, `CLOUDFLARE_API_TOKEN`
+(permission: Cloudflare Pages - Edit), `CLOUDFLARE_ACCOUNT_ID` (Settings ->
+Secrets and variables -> Actions).
+`.github/workflows/refresh-dataset.yml` runs monthly and can be started by
+hand from the Actions tab.
 `.github/workflows/keep-supabase-awake.yml` reads one database row twice a
 day: Supabase pauses a free project after a week without database reads,
 and a paused project fails every site build.
 
 ## Domain
 
-`piltri.me` - DNS at Hostinger: apex A record to Vercel, `www` CNAME to
-Vercel's per-project target. Configured under Vercel -> Settings -> Domains.
+`piltri.me` - DNS at Hostinger. `www` is a CNAME to `piltri.pages.dev`,
+added under Cloudflare -> Workers & Pages -> piltri -> Custom domains.
 
 ## Rollback
 
-- Code: redeploy an earlier deployment from the Vercel dashboard.
+- Code: Cloudflare -> Workers & Pages -> piltri -> Deployments -> an
+  earlier one -> "Rollback to this deployment".
 - Data: the previous dataset version is kept in the bucket; re-upload its
   manifest as `v<schema>/manifest.json` (or run
-  `npm run pipeline:publish <version>` for a locally built one) and redeploy.
+  `npm run pipeline:publish <version>` for a locally built one) and run
+  "Deploy site".

@@ -24,3 +24,8 @@ lib/dataset/meta.generated.json
 # Sitemaps - written from the dataset by scripts/sync-dataset.mjs.
 public/sitemap.xml
 public/sitemaps/
+
+# Cloudflare Pages: the built site, and local function settings
+/out/
+.dev.vars
+.wrangler/

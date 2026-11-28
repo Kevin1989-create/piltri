@@ -169,7 +169,7 @@ export async function signOut(): Promise<void> {
 }
 
 /** Deletes the account and everything saved in it, for good
- *  (app/api/account/delete). Null when done, else what went wrong. */
+ *  (functions/api/account/delete.ts). Null when done, else what went wrong. */
 export async function deleteAccount(): Promise<string | null> {
   const supabase = accountClient();
   const token = (await supabase?.auth.getSession())?.data.session?.access_token;

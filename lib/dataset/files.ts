@@ -8,7 +8,7 @@ export const manifest = manifestJson as unknown as DatasetManifest;
 export const countryName = (cc: string): string => manifest.countryNames[cc] ?? cc;
 
 /** Where the dataset's files are: the data host - Cloudflare Pages since
- *  2026-11-13, so Vercel doesn't store a copy with every deploy - or, when
+ *  2026-11-13 (the site itself since 2026-11-28) - or, when
  *  none is set (local development), this site's own /data. */
 export const DATA_BASE = `${(process.env.NEXT_PUBLIC_DATA_URL ?? "").replace(/\/$/, "")}/data/${manifest.version}`;
 

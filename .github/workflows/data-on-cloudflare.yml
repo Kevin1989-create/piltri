@@ -29,4 +29,4 @@ jobs:
       - name: Put them on Cloudflare Pages
         run: |
           npx --yes wrangler@4 pages project create piltri-data --production-branch=main || true
-          npx --yes wrangler@4 pages deploy .data-site --project-name=piltri-data --branch=main --commit-dirty=true
+          cd .data-site && npx --yes wrangler@4 pages deploy . --project-name=piltri-data --branch=main --commit-dirty=true
