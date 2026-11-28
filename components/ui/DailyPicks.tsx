@@ -5,6 +5,8 @@ import Link from "next/link";
 import { DATA_BASE, manifest } from "@/lib/dataset/files";
 import type { DailyPick } from "@/lib/dataset/schema";
 import { cityUrl } from "@/lib/urls";
+import { computePiltriScore } from "@/lib/aggregation/scoring";
+import { useScoreWeights, weightPercentagesToScores } from "@/lib/scoreWeights";
 
 /** "Today, let's try" - hidden gems (2026-11-22, owner: "cities 75 and +,
  *  which also are a bit special", with their proper borders on the map).
@@ -15,49 +17,70 @@ import { cityUrl } from "@/lib/urls";
  *  Five a day from five countries, the next five at the visitor's
  *  midnight, in a fixed shuffle so everyone sees the same ones. */
 const FALLBACK: DailyPick[] = [
-  ["Klagenfurt am Wörthersee","klagenfurt-am-wörthersee-at","AT"], ["Wiener Neustadt","wiener-neustadt-at","AT"],
-  ["Gympie","gympie-au","AU"], ["Grafton","grafton-au","AU"], ["Cairns","cairns-au","AU"],
-  ["Mandurah","mandurah-au","AU"], ["Launceston","launceston-au","AU"], ["Taree","taree-au","AU"],
-  ["Koksijde","koksijde-be","BE"], ["Brugge","brugge-be","BE"], ["Nanaimo","nanaimo-ca","CA"],
-  ["Campbell River","campbell-river-ca","CA"], ["Niagara Falls","niagara-falls-ca","CA"],
-  ["Squamish","squamish-ca","CA"], ["Courtenay","courtenay-ca","CA"], ["Sooke","sooke-ca","CA"],
-  ["Nyon","nyon-ch","CH"], ["Winterthur","winterthur-ch","CH"], ["Chur","chur-ch","CH"],
-  ["Montreux","montreux-ch","CH"], ["Lugano","lugano-ch","CH"], ["Luzern","luzern-ch","CH"],
-  ["Paphos","paphos-cy","CY"], ["Kyrenia","kyrenia-cy","CY"], ["Mórfou","mórfou-cy","CY"], ["Tábor","tábor-cz","CZ"],
-  ["Strakonice","strakonice-cz","CZ"], ["Jindřichův Hradec","jindřichův-hradec-cz","CZ"],
-  ["Pilsen","pilsen-cz","CZ"], ["Benešov","benešov-cz","CZ"], ["Karlovy Vary","karlovy-vary-cz","CZ"],
-  ["Füssen","füssen-de","DE"], ["Garmisch-Partenkirchen","garmisch-partenkirchen-de","DE"],
-  ["Baden-Baden","baden-baden-de","DE"], ["Burghausen","burghausen-de","DE"],
-  ["Neustadt in Holstein","neustadt-in-holstein-de","DE"], ["Cuxhaven","cuxhaven-de","DE"],
-  ["Frederikshavn","frederikshavn-dk","DK"], ["Hjørring","hjørring-dk","DK"], ["Esbjerg","esbjerg-dk","DK"],
-  ["Roskilde","roskilde-dk","DK"], ["Herning","herning-dk","DK"], ["Viborg","viborg-dk","DK"],
-  ["Ayamonte","ayamonte-es","ES"], ["La Orotava","la-orotava-es","ES"], ["Arona","arona-es","ES"],
-  ["Ferrol","ferrol-es","ES"], ["Vilagarcía de Arousa","vilagarcía-de-arousa-es","ES"],
-  ["Figueres","figueres-es","ES"], ["Antibes","antibes-fr","FR"], ["La Teste-de-Buch","la-teste-de-buch-fr","FR"],
-  ["Ajaccio","ajaccio-fr","FR"], ["Fréjus","fréjus-fr","FR"], ["Agde","agde-fr","FR"], ["Sète","sète-fr","FR"],
-  ["Chester","chester-gb","GB"], ["Colwyn Bay","colwyn-bay-gb","GB"], ["Newquay","newquay-gb","GB"],
-  ["Blackpool","blackpool-gb","GB"], ["Weston-super-Mare","weston-super-mare-gb","GB"],
-  ["Bangor","bangor-wales-gb","GB"], ["Dubrovnik","dubrovnik-hr","HR"], ["Pula","pula-hr","HR"],
-  ["Zadar","zadar-hr","HR"], ["Bjelovar","bjelovar-hr","HR"], ["Galway","galway-ie","IE"],
-  ["Kilkenny","kilkenny-ie","IE"], ["Limerick","limerick-ie","IE"], ["Sligo","sligo-ie","IE"],
-  ["Ennis","ennis-ie","IE"], ["Drogheda","drogheda-ie","IE"], ["Verbania","verbania-it","IT"],
-  ["Albenga","albenga-it","IT"], ["Mantua","mantua-it","IT"], ["Alghero","alghero-it","IT"],
-  ["Acqui Terme","acqui-terme-it","IT"], ["Ōarai","ōarai-jp","JP"], ["Fujikawaguchiko","fujikawaguchiko-jp","JP"],
-  ["Noboribetsu","noboribetsu-jp","JP"], ["Kariya","kariya-hyōgo-jp","JP"], ["Marugame","marugame-jp","JP"],
-  ["Ishinomaki","ishinomaki-jp","JP"], ["Yangp'yŏng","yangp'yŏng-kr","KR"],
-  ["Esch-sur-Alzette","esch-sur-alzette-lu","LU"], ["Middelburg","middelburg-nl","NL"], ["Sneek","sneek-nl","NL"],
-  ["Hilversum","hilversum-nl","NL"], ["Breda","breda-nl","NL"], ["Leiden","leiden-nl","NL"],
-  ["Hoogezand","hoogezand-nl","NL"], ["Skien","skien-no","NO"], ["Stavanger","stavanger-no","NO"],
-  ["Tønsberg","tønsberg-no","NO"], ["Sandefjord","sandefjord-no","NO"], ["Bodø","bodø-no","NO"],
-  ["Ålesund","ålesund-no","NO"], ["Masterton","masterton-nz","NZ"], ["Napier","napier-nz","NZ"],
-  ["Dunedin","dunedin-nz","NZ"], ["Nelson","nelson-nz","NZ"], ["Taupo","taupo-nz","NZ"],
-  ["Rotorua","rotorua-nz","NZ"], ["Santarém","santarém-pt","PT"], ["Aveiro","aveiro-pt","PT"],
-  ["Figueira da Foz","figueira-da-foz-pt","PT"], ["Coimbra","coimbra-pt","PT"], ["Guimarães","guimarães-pt","PT"],
-  ["Lagos","lagos-pt","PT"], ["Lund","lund-se","SE"], ["Maribor","maribor-si","SI"], ["Celje","celje-si","SI"],
-  ["Santa Cruz","santa-cruz-us","US"], ["Sevierville","sevierville-us","US"], ["Key West","key-west-us","US"],
-  ["San Rafael","san-rafael-us","US"], ["Knoxville","knoxville-us","US"], ["Bellingham","bellingham-us","US"],
+  ["Klagenfurt am Wörthersee","klagenfurt-am-wörthersee-at","AT",[61,90,76,80]], ["Wiener Neustadt","wiener-neustadt-at","AT",[61,90,73,81]],
+  ["Gympie","gympie-au","AU",[64,90,83,86]], ["Grafton","grafton-au","AU",[64,90,91,78]],
+  ["Cairns","cairns-au","AU",[64,90,76,91]], ["Mandurah","mandurah-au","AU",[64,90,85,80]],
+  ["Launceston","launceston-au","AU",[64,90,82,84]], ["Taree","taree-au","AU",[64,90,91,74]],
+  ["Koksijde","koksijde-be","BE",[64,86,68,89]], ["Brugge","brugge-be","BE",[64,86,59,91]],
+  ["Nanaimo","nanaimo-ca","CA",[63,89,77,83]], ["Campbell River","campbell-river-ca","CA",[63,89,70,88]],
+  ["Niagara Falls","niagara-falls-ca","CA",[63,89,65,92]], ["Squamish","squamish-ca","CA",[63,89,62,93]],
+  ["Courtenay","courtenay-ca","CA",[63,89,73,80]], ["Sooke","sooke-ca","CA",[63,89,76,77]],
+  ["Nyon","nyon-ch","CH",[66,93,82,80]], ["Winterthur","winterthur-ch","CH",[66,93,77,83]],
+  ["Chur","chur-ch","CH",[66,93,78,81]], ["Montreux","montreux-ch","CH",[66,93,78,79]],
+  ["Lugano","lugano-ch","CH",[66,93,74,82]], ["Luzern","luzern-ch","CH",[66,93,76,79]],
+  ["Paphos","paphos-cy","CY",[66,85,72,74]], ["Kyrenia","kyrenia-cy","CY",[66,85,71,73]],
+  ["Mórfou","mórfou-cy","CY",[66,85,71,72]], ["Tábor","tábor-cz","CZ",[61,90,65,86]],
+  ["Strakonice","strakonice-cz","CZ",[61,90,68,82]], ["Jindřichův Hradec","jindřichův-hradec-cz","CZ",[61,90,64,85]],
+  ["Pilsen","pilsen-cz","CZ",[61,90,67,81]], ["Benešov","benešov-cz","CZ",[61,90,63,86]],
+  ["Karlovy Vary","karlovy-vary-cz","CZ",[61,90,62,86]], ["Füssen","füssen-de","DE",[64,88,68,88]],
+  ["Garmisch-Partenkirchen","garmisch-partenkirchen-de","DE",[64,88,69,86]], ["Baden-Baden","baden-baden-de","DE",[64,88,76,77]],
+  ["Burghausen","burghausen-de","DE",[64,88,74,78]], ["Neustadt in Holstein","neustadt-in-holstein-de","DE",[64,88,66,84]],
+  ["Cuxhaven","cuxhaven-de","DE",[64,88,71,78]], ["Frederikshavn","frederikshavn-dk","DK",[67,92,71,87]],
+  ["Hjørring","hjørring-dk","DK",[67,92,70,87]], ["Esbjerg","esbjerg-dk","DK",[67,92,71,84]],
+  ["Roskilde","roskilde-dk","DK",[67,92,69,87]], ["Herning","herning-dk","DK",[67,92,69,85]],
+  ["Viborg","viborg-dk","DK",[67,92,70,84]], ["Ayamonte","ayamonte-es","ES",[60,85,80,83]],
+  ["La Orotava","la-orotava-es","ES",[60,85,78,83]], ["Arona","arona-es","ES",[60,85,76,84]],
+  ["Ferrol","ferrol-es","ES",[60,85,81,77]], ["Vilagarcía de Arousa","vilagarcía-de-arousa-es","ES",[60,85,75,83]],
+  ["Figueres","figueres-es","ES",[60,85,75,80]], ["Antibes","antibes-fr","FR",[59,84,81,87]],
+  ["La Teste-de-Buch","la-teste-de-buch-fr","FR",[59,84,81,86]], ["Ajaccio","ajaccio-fr","FR",[59,84,85,80]],
+  ["Fréjus","fréjus-fr","FR",[59,84,81,85]], ["Agde","agde-fr","FR",[59,84,78,88]],
+  ["Sète","sète-fr","FR",[59,84,80,85]], ["Chester","chester-gb","GB",[60,87,72,91]],
+  ["Colwyn Bay","colwyn-bay-gb","GB",[60,87,77,85]], ["Newquay","newquay-gb","GB",[60,87,75,87]],
+  ["Blackpool","blackpool-gb","GB",[60,87,75,86]], ["Weston-super-Mare","weston-super-mare-gb","GB",[60,87,75,86]],
+  ["Bangor","bangor-wales-gb","GB",[60,87,77,83]], ["Dubrovnik","dubrovnik-hr","HR",[63,86,83,83]],
+  ["Pula","pula-hr","HR",[63,86,77,83]], ["Zadar","zadar-hr","HR",[63,86,81,76]],
+  ["Bjelovar","bjelovar-hr","HR",[63,86,72,76]], ["Galway","galway-ie","IE",[83,90,71,87]],
+  ["Kilkenny","kilkenny-ie","IE",[83,90,71,83]], ["Limerick","limerick-ie","IE",[83,90,73,80]],
+  ["Sligo","sligo-ie","IE",[83,90,69,82]], ["Ennis","ennis-ie","IE",[83,90,72,78]],
+  ["Drogheda","drogheda-ie","IE",[83,90,71,78]], ["Verbania","verbania-it","IT",[62,85,78,87]],
+  ["Albenga","albenga-it","IT",[62,85,76,81]], ["Mantua","mantua-it","IT",[62,85,75,79]],
+  ["Alghero","alghero-it","IT",[62,85,71,82]], ["Acqui Terme","acqui-terme-it","IT",[62,85,72,81]],
+  ["Ōarai","ōarai-jp","JP",[58,93,68,90]], ["Fujikawaguchiko","fujikawaguchiko-jp","JP",[58,93,67,90]],
+  ["Noboribetsu","noboribetsu-jp","JP",[58,93,66,90]], ["Kariya","kariya-hyōgo-jp","JP",[58,93,72,82]],
+  ["Marugame","marugame-jp","JP",[58,93,75,77]], ["Ishinomaki","ishinomaki-jp","JP",[58,93,76,76]],
+  ["Yangp'yŏng","yangp'yŏng-kr","KR",[64,90,64,83]], ["Esch-sur-Alzette","esch-sur-alzette-lu","LU",[72,92,63,72]],
+  ["Middelburg","middelburg-nl","NL",[68,90,73,85]], ["Sneek","sneek-nl","NL",[68,90,71,84]],
+  ["Hilversum","hilversum-nl","NL",[68,90,71,85]], ["Breda","breda-nl","NL",[68,90,69,84]],
+  ["Leiden","leiden-nl","NL",[68,90,71,83]], ["Hoogezand","hoogezand-nl","NL",[68,90,71,83]],
+  ["Skien","skien-no","NO",[71,94,75,78]], ["Stavanger","stavanger-no","NO",[71,94,73,79]],
+  ["Tønsberg","tønsberg-no","NO",[71,94,72,80]], ["Sandefjord","sandefjord-no","NO",[71,94,74,78]],
+  ["Bodø","bodø-no","NO",[71,94,70,81]], ["Ålesund","ålesund-no","NO",[71,94,71,80]],
+  ["Masterton","masterton-nz","NZ",[57,92,84,80]], ["Napier","napier-nz","NZ",[57,92,86,78]],
+  ["Dunedin","dunedin-nz","NZ",[57,92,81,83]], ["Nelson","nelson-nz","NZ",[57,92,84,78]],
+  ["Taupo","taupo-nz","NZ",[57,92,80,82]], ["Rotorua","rotorua-nz","NZ",[57,92,80,82]],
+  ["Santarém","santarém-pt","PT",[61,88,82,79]], ["Aveiro","aveiro-pt","PT",[61,88,77,83]],
+  ["Figueira da Foz","figueira-da-foz-pt","PT",[61,88,75,85]], ["Coimbra","coimbra-pt","PT",[61,88,76,79]],
+  ["Guimarães","guimarães-pt","PT",[61,88,73,82]], ["Lagos","lagos-pt","PT",[61,88,68,86]],
+  ["Lund","lund-se","SE",[59,91,67,80]], ["Maribor","maribor-si","SI",[63,88,72,78]],
+  ["Celje","celje-si","SI",[63,88,68,78]], ["Santa Cruz","santa-cruz-us","US",[71,78,85,89]],
+  ["Sevierville","sevierville-us","US",[71,78,82,89]], ["Key West","key-west-us","US",[71,78,79,89]],
+  ["San Rafael","san-rafael-us","US",[71,78,83,84]], ["Knoxville","knoxville-us","US",[71,78,79,88]],
+  ["Bellingham","bellingham-us","US",[71,78,79,87]],
 ];
 const PER_DAY = 5;
+/** Never a place scoring under this - with the visitor's own score weights
+ *  (2026-11-28, owner: "it has to be 70 at least"). */
+const MIN_SCORE = 70;
 
 /** A fixed shuffle (mulberry32, constant seed): the same order for everyone. */
 function shuffled<T>(items: T[]): T[] {
@@ -97,9 +120,16 @@ export function DailyPicks({ chipClassName, lastClassName }: { chipClassName: st
   // Picked in the browser, after the first paint: the page is built once on
   // the server, and the day is the visitor's.
   const [picks, setPicks] = useState<DailyPick[] | null>(null);
+  const { weights, loaded } = useScoreWeights();
   useEffect(() => {
+    if (!loaded) return;
     let cancelled = false;
-    const choose = (pool: DailyPick[]) => !cancelled && setPicks(todaysPicks(pool, new Date()));
+    const scoreWeights = weightPercentagesToScores(weights);
+    const good = (pick: DailyPick) => {
+      const s = pick[3];
+      return !s || computePiltriScore({ economy: s[0], safetyStability: s[1], climate: s[2], liveability: s[3] }, scoreWeights) >= MIN_SCORE;
+    };
+    const choose = (pool: DailyPick[]) => !cancelled && setPicks(todaysPicks(pool.filter(good), new Date()));
     if (manifest.picks)
       fetch(`${DATA_BASE}/picks.json`)
         .then((r) => (r.ok ? r.json() : Promise.reject()))
@@ -109,7 +139,7 @@ export function DailyPicks({ chipClassName, lastClassName }: { chipClassName: st
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [weights, loaded]);
   const extra = (k: number) => (k === PER_DAY - 1 && lastClassName ? ` ${lastClassName}` : "");
   return (
     <>

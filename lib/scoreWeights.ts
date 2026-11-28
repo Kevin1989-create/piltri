@@ -88,9 +88,12 @@ export function weightPercentagesToScores(weights: Record<SectionKey, number>): 
  */
 export function useScoreWeights() {
   const [weights, setWeightsState] = useState<Record<SectionKey, number>>(DEFAULT_WEIGHT_PERCENTAGES);
+  // True once the stored weights are read (after the first paint).
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     setWeightsState(readStoredWeights());
+    setLoaded(true);
   }, []);
 
   function setWeights(next: Record<SectionKey, number>) {
@@ -103,5 +106,5 @@ export function useScoreWeights() {
     setWeights(DEFAULT_WEIGHT_PERCENTAGES);
   }
 
-  return { weights, setWeights, resetWeights };
+  return { weights, setWeights, resetWeights, loaded };
 }

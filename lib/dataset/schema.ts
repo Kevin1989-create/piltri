@@ -686,7 +686,10 @@ export interface AdvCountries {
 }
 
 /** A home page place of the day: name, id, country code (picks.json). */
-export type DailyPick = [name: string, id: string, countryCode: string];
+/** A place of the day; its four section scores (economy, safety,
+ *  environment, quality of life - 2026-11-28) let each visitor's own score
+ *  weights decide whether it still makes the cut. */
+export type DailyPick = [name: string, id: string, countryCode: string, sections?: number[]];
 
 /** Cities' photos (photos/<CC>-<n>.json, keyed by city id): up to 12,
  *  the first being the city's photo - only cities with more than one. */

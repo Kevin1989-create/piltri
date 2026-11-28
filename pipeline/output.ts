@@ -348,7 +348,9 @@ export async function writeDataset(outDir: string, ds: DatasetToWrite): Promise<
     const bigger = candidates.some((o) => o.c !== c && o.c.cc === c.cc && (o.c.record.population ?? 0) > (c.record.population ?? 0) && km(o.c.record, c.record) < 15);
     if (bigger) continue;
     const list = pickByCountry.get(c.cc) ?? [];
-    list.push({ pick: [c.record.name, table.id(i), c.cc], score });
+    const s = table.sections(i);
+    const sections = [s.economy, s.safetyStability, s.climate, s.liveability].map((v) => Math.round(v));
+    list.push({ pick: [c.record.name, table.id(i), c.cc, sections], score });
     pickByCountry.set(c.cc, list);
   }
   const picks = [...pickByCountry.values()].flatMap((list) => list.sort((a, b) => b.score - a.score).slice(0, DAILY_PER_COUNTRY).map((p) => p.pick));
