@@ -1,7 +1,9 @@
 import { readFileSync } from "fs";
 import path from "path";
 import { haversineKm } from "@/lib/geo";
-import { cached, downloadOnce, log, pointsKey, unzipOnce, WORK_DIR } from "./util";
+import type { EncodedBoundary } from "@/lib/dataset/schema";
+import { englandWalesNeighbourhoods, neighbourhoodsInside } from "./crime";
+import { cached, downloadOnce, fetchWithRetry, log, pointsKey, unzipOnce, WORK_DIR } from "./util";
 
 /**
  * Is the local economy thriving? (2026-11-22, owner: "a succession of
@@ -141,29 +143,179 @@ async function loadUnitedStates() {
   });
 }
 
+// ---- England and Wales -----------------------------------------------------
+
+/**
+ * Unemployment: the claimant count (people claiming unemployment-related
+ * benefits - Jobseeker's Allowance or Universal Credit while looking for
+ * work) of the latest month, as a share of residents aged 16-64, from ONS
+ * via Nomis (Open Government Licence) - counted over the census
+ * neighbourhoods inside the town's outline, as recorded crime. Income: the
+ * Annual Survey of Hours and Earnings, median gross annual pay of the
+ * residents of the town's council area (most of its neighbourhoods'), the
+ * latest year. A town without neighbourhoods inside its outline: its
+ * council area's, when the council is named after it.
+ */
+const NOMIS = "https://www.nomisweb.co.uk/api/v01/dataset";
+const NOMIS_ENGLAND_WALES = "2092957703";
+
+/** Councils merged since the 2021 census (whose names the neighbourhoods
+ *  carry) into today's, which the claimant count and pay figures use. */
+const MERGED_COUNCILS: Record<string, string> = Object.fromEntries(
+  Object.entries({
+    "North Yorkshire": ["Craven", "Hambleton", "Harrogate", "Richmondshire", "Ryedale", "Scarborough", "Selby"],
+    Cumberland: ["Allerdale", "Carlisle", "Copeland"],
+    "Westmorland and Furness": ["Barrow-in-Furness", "Eden", "South Lakeland"],
+    Somerset: ["Mendip", "Sedgemoor", "South Somerset", "Somerset West and Taunton"],
+  }).flatMap(([today, before]) => before.map((name) => [name, today]))
+);
+
+async function nomisCsv(url: string, name: string): Promise<string[][]> {
+  const rows: string[][] = [];
+  for (let offset = 0; ; offset += 25000) {
+    const text = readFileSync(await downloadOnce(`${url}&RecordOffset=${offset}`, `nomis/${name}-${offset}.csv`), "utf8");
+    const lines = text.split(/\r?\n/).slice(1).filter(Boolean);
+    // A line is quoted strings and bare numbers, commas between: JSON in brackets.
+    // (An empty value - suppressed - is nothing between commas: null.)
+    rows.push(...lines.map((l) => (JSON.parse(`[${l.replace(/,(?=,|$)/g, ",null")}]`) as (string | number | null)[]).map((v) => (v == null ? "" : String(v)))));
+    if (lines.length < 25000) break;
+  }
+  return rows;
+}
+
+async function loadEnglandWales() {
+  // The latest month's name decides the cache.
+  const probe = await (await fetchWithRetry(`${NOMIS}/NM_162_1.data.csv?geography=${NOMIS_ENGLAND_WALES}&date=latest&gender=0&age=0&measure=1&measures=20100&select=date_name`)).text();
+  const month = probe.split(/\r?\n/)[1]?.replace(/"/g, "") ?? "latest";
+  const tag = month.replace(/\W+/g, "-");
+  return cached(`economy-gb-v3-${tag}`, async () => {
+    // Claimants and claimants per resident aged 16-64, by neighbourhood (and council area).
+    const claimants: Record<string, { count: number; working: number }> = {};
+    for (const type of ["TYPE151", "TYPE424", "TYPE480"]) {
+      const rows = await nomisCsv(
+        `${NOMIS}/NM_162_1.data.csv?geography=${type}&date=latest&gender=0&age=0&measure=1,2&measures=20100&select=geography_code,geography_name,measure,obs_value`,
+        `claimants-${type}-${tag}`
+      );
+      const byGeo = new Map<string, { name: string; count?: number; pct?: number }>();
+      for (const [code, name, measure, value] of rows) {
+        const e = byGeo.get(code) ?? { name };
+        if (measure === "1") e.count = Number(value);
+        else if (measure === "2") e.pct = Number(value);
+        byGeo.set(code, e);
+      }
+      for (const [code, e] of byGeo) {
+        if (e.count == null || !e.pct) continue;
+        claimants[type === "TYPE151" ? code : `council|${e.name}`] = { count: e.count, working: e.count / (e.pct / 100) };
+      }
+    }
+    // Median gross annual pay of residents, by council area (and region: London
+    // as a whole), and England and Wales'.
+    const pay: Record<string, number> = {};
+    let payYear = "";
+    for (const geography of ["TYPE424", "TYPE480", NOMIS_ENGLAND_WALES]) {
+      const rows = await nomisCsv(`${NOMIS}/NM_30_1.data.csv?geography=${geography}&date=latest&sex=7&item=2&pay=7&measures=20100&select=date_name,geography_name,obs_value`, `ashe-${geography}`);
+      for (const [year, name, value] of rows) {
+        if (!(Number(value) > 0)) continue;
+        pay[geography === NOMIS_ENGLAND_WALES ? "national" : name] = Number(value);
+        payYear = year;
+      }
+    }
+    return { month, claimants, pay, payYear };
+  });
+}
+
 // ---- All countries ----------------------------------------------------------
 
-export async function sampleLocalEconomy(places: { geonameId: number; cityName: string; countryCode: string; lat: number; lng: number; population: number }[]): Promise<LocalEconomy[]> {
-  return cached(`local-economy-v2-${pointsKey(places)}`, async () => {
+export async function sampleLocalEconomy(
+  places: { geonameId: number; cityName: string; countryCode: string; lat: number; lng: number; population: number }[],
+  /** The place's outline (its border, or its built-up area), if any. */
+  outlineOf: (i: number) => EncodedBoundary | null
+): Promise<LocalEconomy[]> {
+  return cached(`local-economy-v6-${pointsKey(places)}`, async () => {
     const usAdmin = new Map<number, { state: string; county: string }>();
     const countyNames = new Map<string, string>();
+    // British places' council area (GeoNames' second level: Scotland's
+    // councils, "Greater London"), for towns without neighbourhoods inside.
+    const gbCouncilNames = new Map<string, string>();
+    const gbCouncilOf = new Map<number, string>();
     for (const line of readFileSync(await downloadOnce("https://download.geonames.org/export/dump/admin2Codes.txt", "admin2Codes.txt"), "utf8").split("\n")) {
       const [code, name] = line.split("\t");
       if (code?.startsWith("US.")) countyNames.set(code.slice(3), name);
+      if (code?.startsWith("GB.")) gbCouncilNames.set(code.slice(3), name === "Greater London" ? "London" : name);
     }
     const stateFips = new Map<string, string>();
     for (const line of readFileSync(path.join(WORK_DIR, "geonames", "cities1000.txt"), "utf8").split("\n")) {
       const c = line.split("\t");
       if (c[8] === "US") usAdmin.set(Number(c[0]), { state: c[10], county: c[11] });
+      else if (c[8] === "GB") gbCouncilOf.set(Number(c[0]), `${c[10]}.${c[11]}`);
     }
     const us = places.some((p) => p.countryCode === "US") ? await loadUnitedStates() : null;
     if (us) {
       // State postal code -> FIPS, from the gazetteer's codes.
       for (const [state, list] of Object.entries(us.places)) if (list[0]) stateFips.set(state, list[0].geoid.slice(0, 2));
     }
+    const gb = places.some((p) => p.countryCode === "GB") ? await loadEnglandWales() : null;
+    const grid = gb ? await englandWalesNeighbourhoods() : null;
+    // England and Wales' rate: every neighbourhood's claimants over its residents aged 16-64.
+    let gbCount = 0;
+    let gbWorking = 0;
+    for (const [key, v] of Object.entries(gb?.claimants ?? {})) {
+      if (key.startsWith("council|")) continue;
+      gbCount += v.count;
+      gbWorking += v.working;
+    }
+    const gbNational = gbWorking ? Math.round((gbCount / gbWorking) * 1000) / 10 : null;
     let own = 0;
     let area = 0;
-    const out = places.map((p) => {
+    const out = places.map((p, i) => {
+      if (gb && grid && p.countryCode === "GB") {
+        const encoded = outlineOf(i);
+        const within = encoded ? neighbourhoodsInside(grid, encoded) : [];
+        // The town's council area: the one most of its residents live in (by
+        // its 2021 name, merged councils mapped to today's). A town split
+        // between councils with none holding half its residents (London's
+        // boroughs) - or with no neighbourhoods (Scotland) - takes the area
+        // named after it: "London", "Glasgow City", "City of Edinburgh".
+        const residentsByArea = new Map<string, number>();
+        for (const h of within) {
+          const name = MERGED_COUNCILS[h.area] ?? h.area;
+          residentsByArea.set(name, (residentsByArea.get(name) ?? 0) + h.residents);
+        }
+        const total = [...residentsByArea.values()].reduce((a, b) => a + b, 0);
+        const [top, topResidents] = [...residentsByArea].sort((a, b) => b[1] - a[1])[0] ?? [undefined, 0];
+        const named = [p.cityName, `${p.cityName} City`, `City of ${p.cityName}`].find((n) => gb.pay[n] || gb.claimants[`council|${n}`]);
+        const geonamesCouncil = gbCouncilNames.get(gbCouncilOf.get(p.geonameId) ?? "");
+        const fallback = named ?? (geonamesCouncil && [geonamesCouncil, `${geonamesCouncil} City`, `City of ${geonamesCouncil}`].find((n) => gb.pay[n] || gb.claimants[`council|${n}`]));
+        const council = top && (topResidents >= total / 2 || !fallback) ? top : fallback;
+        let count = 0;
+        let working = 0;
+        for (const h of within) {
+          const c = gb.claimants[h.code];
+          if (c) {
+            count += c.count;
+            working += c.working;
+          }
+        }
+        const ownRate = working >= 500;
+        const councilClaims = council ? gb.claimants[`council|${council}`] : undefined;
+        const rate = ownRate ? (count / working) * 100 : councilClaims ? (councilClaims.count / councilClaims.working) * 100 : null;
+        const income = council ? gb.pay[council] : undefined;
+        if (rate == null && income == null) return EMPTY;
+        if (ownRate) own++;
+        else area++;
+        const councilLabel = council && council !== p.cityName ? council : null;
+        return {
+          unemploymentPct: rate == null ? null : Math.round(rate * 10) / 10,
+          unemploymentNationalPct: gbNational,
+          unemploymentYear: rate == null ? null : gb.month,
+          unemploymentArea: rate != null && !ownRate ? council ?? null : null,
+          incomeMedian: income ?? null,
+          incomeVsNationalPct: income && gb.pay.national ? Math.round((income / gb.pay.national) * 100) : null,
+          incomeYear: income ? gb.payYear : null,
+          incomeArea: income ? councilLabel : null,
+          source: "GB",
+        };
+      }
       if (us && p.countryCode === "US") {
         const admin = usAdmin.get(p.geonameId);
         if (!admin) return EMPTY;
@@ -207,4 +359,4 @@ export async function sampleLocalEconomy(places: { geonameId: number; cityName: 
   });
 }
 
-export const LOCAL_ECONOMY_SOURCE = "US: Bureau of Labor Statistics, Local Area Unemployment Statistics; Census Bureau, American Community Survey 5-year estimates (public domain)";
+export const LOCAL_ECONOMY_SOURCE = "US: Bureau of Labor Statistics, Local Area Unemployment Statistics; Census Bureau, American Community Survey 5-year estimates (public domain). England and Wales: ONS claimant count and Annual Survey of Hours and Earnings, via Nomis (Open Government Licence)";

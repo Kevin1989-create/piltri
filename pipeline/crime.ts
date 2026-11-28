@@ -159,7 +159,10 @@ const UK_KINDS: Record<(typeof CRIME_KINDS)[number], string[]> = {
 const NOMIS_LSOA_RESIDENTS =
   "https://www.nomisweb.co.uk/api/v01/dataset/NM_2021_1.data.csv?date=latest&geography=TYPE151&c2021_restype_3=0&measures=20100&select=geography_code,obs_value";
 
-interface Neighbourhood {
+export interface Neighbourhood {
+  /** The census neighbourhood (LSOA) code, and its council area's name. */
+  code: string;
+  area: string;
   lng: number;
   lat: number;
   residents: number;
@@ -174,7 +177,7 @@ async function loadEnglandWales(): Promise<{ hoods: Neighbourhood[]; national: (
   const page = await (await fetchWithRetry("https://data.police.uk/data/archive/")).text();
   const latest = page.match(/\/data\/archive\/(\d{4}-\d{2})\.zip/)?.[1];
   if (!latest) throw new Error("police.uk: no archive listed");
-  return cached(`crime-ew-v4-${latest}`, async () => {
+  return cached(`crime-ew-v5-${latest}`, async () => {
     const zip = await downloadOnce(`https://data.police.uk/data/archive/${latest}.zip`, `police-uk/${latest}.zip`);
     const dir = path.join(WORK_DIR, "police-uk", latest);
     if (!existsSync(path.join(dir, ".done"))) {
@@ -277,7 +280,7 @@ async function loadEnglandWales(): Promise<{ hoods: Neighbourhood[]; national: (
         unmatched++;
         continue;
       }
-      hoods.push({ lng: e.lngSum / e.w, lat: e.latSum / e.w, residents: people, perYear: e.perYear, complete: e.complete });
+      hoods.push({ code, area: e.area, lng: e.lngSum / e.w, lat: e.latSum / e.w, residents: people, perYear: e.perYear, complete: e.complete });
       if (e.complete) {
         natResidents += people;
         e.perYear.forEach((n, k) => (natPerYear[k] += n));
@@ -792,7 +795,21 @@ function inside(lng: number, lat: number, polygons: number[][][][]): boolean {
 /** A town's rates from the neighbourhoods inside its outline - null when
  *  there are none (Scotland, Northern Ireland), when a force missed months,
  *  or under 1,000 residents. */
-function englandWalesRates(ew: Awaited<ReturnType<typeof loadEnglandWales>>, grid: Map<string, Neighbourhood[]>, encoded: EncodedBoundary): (number | null)[] | null {
+/** England and Wales' census neighbourhoods (where their recorded crimes
+ *  are), on a 0.1-degree grid - for other figures by neighbourhood too
+ *  (pipeline/localEconomy.ts). */
+export async function englandWalesNeighbourhoods(): Promise<Map<string, Neighbourhood[]>> {
+  const grid = new Map<string, Neighbourhood[]>();
+  for (const h of (await loadEnglandWales()).hoods) {
+    const key = `${Math.floor(h.lng * 10)},${Math.floor(h.lat * 10)}`;
+    if (!grid.has(key)) grid.set(key, []);
+    grid.get(key)!.push(h);
+  }
+  return grid;
+}
+
+/** The neighbourhoods inside an outline. */
+export function neighbourhoodsInside(grid: Map<string, Neighbourhood[]>, encoded: EncodedBoundary): Neighbourhood[] {
   const polygons = decodeBoundary(encoded);
   let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const rings of polygons) for (const [x, y] of rings[0]) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
@@ -800,6 +817,11 @@ function englandWalesRates(ew: Awaited<ReturnType<typeof loadEnglandWales>>, gri
   for (let gx = Math.floor(x0 * 10); gx <= Math.floor(x1 * 10); gx++)
     for (let gy = Math.floor(y0 * 10); gy <= Math.floor(y1 * 10); gy++)
       for (const h of grid.get(`${gx},${gy}`) ?? []) if (inside(h.lng, h.lat, polygons)) within.push(h);
+  return within;
+}
+
+function englandWalesRates(ew: Awaited<ReturnType<typeof loadEnglandWales>>, grid: Map<string, Neighbourhood[]>, encoded: EncodedBoundary): (number | null)[] | null {
+  const within = neighbourhoodsInside(grid, encoded);
   if (!within.length || within.some((h) => !h.complete)) return null;
   const people = within.reduce((sum, h) => sum + h.residents, 0);
   if (people < 1000) return null;
@@ -813,7 +835,7 @@ export async function sampleCrime(
   /** The place's outline (its border, or its built-up area), if any. */
   outlineOf: (i: number) => EncodedBoundary | null
 ): Promise<(PlaceCrime | null)[]> {
-  return cached(`crime-v17-${pointsKey(places)}`, async () => {
+  return cached(`crime-v18-${pointsKey(places)}`, async () => {
     // Each place's official local code (GeoNames admin4: the INSEE commune code in France).
     const admin4 = new Map<number, string>();
     const nlMunicipality = new Map<number, string>();

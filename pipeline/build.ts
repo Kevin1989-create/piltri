@@ -223,10 +223,9 @@ async function main() {
   const conflict = await optional("armed conflict", () => sampleConflict(points));
   // Water for the river basin (2026-11-07, owner) - WRI Aqueduct 4.0.
   const water = await optional("water", () => sampleWater(points));
-  const economy = await optional("local economy", () => sampleLocalEconomy(shortlist));
-  const crime = await optional("crime by town", () =>
-    sampleCrime(shortlist, (i) => outlines[i] ?? builtUpList[withoutOutline.indexOf(i)] ?? null)
-  );
+  const outlineOf = (i: number) => outlines[i] ?? builtUpList[withoutOutline.indexOf(i)] ?? null;
+  const crime = await optional("crime by town", () => sampleCrime(shortlist, outlineOf));
+  const economy = await optional("local economy", () => sampleLocalEconomy(shortlist, outlineOf));
   // Regional growth and wealth (OECD; 2026-11-22: the wealth moved from
   // Kummu et al., whose Norway stopped in 2018 - now 2021 or later only).
   const regionGrowth = await optional("regional growth", () => sampleRegionalGrowth(shortlist, shortlist.map((c) => countryInfo[c.countryCode]?.iso3 ?? null)));

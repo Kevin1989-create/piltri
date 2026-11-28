@@ -213,11 +213,22 @@ export const CITY_FIELDS = [
 ] as const;
 
 /** Whose local economy figures (a town's economySource), and the currency of its income. */
-export const ECONOMY_SOURCES: Record<string, { text: string; currency: string; area: string }> = {
+export const ECONOMY_SOURCES: Record<
+  string,
+  { text: string; currency: string; area: string; unemploymentDefinition?: string; incomeLabel?: string; incomeDefinition?: string }
+> = {
   US: {
     text: "Bureau of Labor Statistics, Local Area Unemployment Statistics (annual average); Census Bureau, American Community Survey 5-year estimates, median household income (public domain)",
     currency: "USD",
     area: "The US",
+  },
+  GB: {
+    text: "ONS claimant count (latest month) and Annual Survey of Hours and Earnings, residents' median pay, via Nomis (Open Government Licence)",
+    currency: "GBP",
+    area: "England and Wales",
+    unemploymentDefinition: "People claiming unemployment-related benefits (Jobseeker's Allowance, or Universal Credit while looking for work), as a share of residents aged 16-64.",
+    incomeLabel: "Median pay",
+    incomeDefinition: "The gross annual pay in the middle of the council area's working residents: half earn more, half less - before tax.",
   },
 };
 

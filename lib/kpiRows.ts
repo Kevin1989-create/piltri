@@ -292,7 +292,7 @@ function localEconomyRows(e: CityExploreData["economy"], countryCode: string): K
   const rows: KpiRow[] = [];
   const uAbout = {
     definition:
-      "The share of people in the labour force - working or looking for work - who are out of a job and looking for one." +
+      (src.unemploymentDefinition ?? "The share of people in the labour force - working or looking for work - who are out of a job and looking for one.") +
       (e.unemploymentYear ? ` ${e.unemploymentYear}.` : "") +
       (e.unemploymentNationalPct != null ? ` ${src.area}: ${e.unemploymentNationalPct}%.` : "") +
       (e.unemploymentArea ? ` The town has no figure of its own: this is ${e.unemploymentArea}'s.` : ""),
@@ -307,14 +307,14 @@ function localEconomyRows(e: CityExploreData["economy"], countryCode: string): K
   const money = (n: number) => new Intl.NumberFormat("en-GB", { style: "currency", currency: src.currency, currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 }).format(n);
   const iAbout = {
     definition:
-      "The household income in the middle: half of the households earn more, half less - before tax, all its members together." +
+      (src.incomeDefinition ?? "The household income in the middle: half of the households earn more, half less - before tax, all its members together.") +
       (e.incomeYear ? ` ${e.incomeYear}.` : "") +
       (e.incomeArea ? ` The town has no figure of its own: this is ${e.incomeArea}'s.` : ""),
     source: src.text,
   };
-  if (e.incomeMedian == null || e.incomeVsNationalPct == null) rows.push(missing("Household income", "city", iAbout));
+  if (e.incomeMedian == null || e.incomeVsNationalPct == null) rows.push(missing(src.incomeLabel ?? "Household income", "city", iAbout));
   else {
-    const row = scored("Household income", e.incomeVsNationalPct, money(e.incomeMedian), "city", SCALES.regionWealth, (n) => `${num(n)}% of national`, iAbout, `(${e.incomeVsNationalPct}% of national)`);
+    const row = scored(src.incomeLabel ?? "Household income", e.incomeVsNationalPct, money(e.incomeMedian), "city", SCALES.regionWealth, (n) => `${num(n)}% of national`, iAbout, `(${e.incomeVsNationalPct}% of national)`);
     rows.push(e.incomeArea ? { ...row, note: `For ${e.incomeArea}` } : row);
   }
   return rows;
