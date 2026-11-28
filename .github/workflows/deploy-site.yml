@@ -54,4 +54,4 @@ jobs:
           npx --yes wrangler@4 pages secret bulk "$RUNNER_TEMP/secrets.json" --project-name=piltri
           rm "$RUNNER_TEMP/secrets.json"
       - name: Put the site live
-        run: npx --yes wrangler@4 pages deploy out --project-name=piltri --branch=main --commit-dirty=true --compatibility-date=2026-11-01
+        run: npx --yes wrangler@4 pages deploy out --project-name=piltri --branch=main --commit-dirty=true
