@@ -63,10 +63,11 @@ export default function ExploreLandingPage() {
           <section className="[grid-area:intro] min-w-0">
             <h1
               className={cn(
-                // The letters' own side space taken back (measured 2026-11-28: the
-                // "F" sat 0.045em, the intro's "E" 0.065em in from the edge),
-                // so title, intro and search share one left line.
-                "-ml-[0.045em] font-serif text-[length:clamp(32px,6.8dvh,56px)] leading-[1] tracking-[-0.015em] sm:text-6xl xl:text-7xl text-ink-900",
+                // Optical alignment (measured 2026-11-28): the upright strokes of
+                // the title's "F" (0.1035em in) and the intro's "E" (0.099em)
+                // sit on the search box's left edge; the F's foot serif hangs
+                // just outside it, as in print.
+                "-ml-[0.1035em] font-serif text-[length:clamp(32px,6.8dvh,56px)] leading-[1] tracking-[-0.015em] sm:text-6xl xl:text-7xl text-ink-900",
                 "[@media(max-height:700px)]:sm:text-5xl"
               )}
             >
@@ -74,7 +75,7 @@ export default function ExploreLandingPage() {
             </h1>
             {/* 2026-11-22, owner: "To move we need sparks, love, passions...
              *  and also facts". The same on phones (2026-11-28, owner). */}
-            <p className={cn("-ml-[0.065em] mt-[clamp(6px,1.5dvh,16px)] sm:mt-5 max-w-xl text-[length:clamp(13px,2.2dvh,17px)] sm:text-lg text-ink-700 leading-snug sm:leading-relaxed", "[@media(max-height:700px)]:sm:mt-2 [@media(max-height:700px)]:sm:text-base")}>
+            <p className={cn("-ml-[0.099em] mt-[clamp(6px,1.5dvh,16px)] sm:mt-5 max-w-xl text-[length:clamp(13px,2.2dvh,17px)] sm:text-lg text-ink-700 leading-snug sm:leading-relaxed", "[@media(max-height:700px)]:sm:mt-2 [@media(max-height:700px)]:sm:text-base")}>
               Every move starts with a spark - a love, a passion, a dream of somewhere new. Piltri brings what makes it last: the facts.
               Every town on Earth, scored on safety, economy, environment and quality of life.
             </p>
