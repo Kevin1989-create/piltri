@@ -27,7 +27,7 @@ import { useMediaQuery } from "@/lib/useMediaQuery";
 import { cn } from "@/lib/cn";
 import { getCityBoundary, getCityExploreData, getCityInside, getCityNearby, getCountries, hasNearbyData, type CityOutline } from "@/lib/dataset/cities";
 import { cityIdFor, type InsideKind } from "@/lib/dataset/schema";
-import { cityUrl, compareUrl, readCityRef, reportUrl, savedUrl, settingsUrl } from "@/lib/urls";
+import { cityUrl, compareUrl, readCityRef, reportUrl, settingsUrl } from "@/lib/urls";
 import { manifest } from "@/lib/dataset/files";
 import { parseSpotParam } from "@/lib/spots";
 import { usePageMeta } from "@/lib/pageMeta";
@@ -614,25 +614,11 @@ function CityContent() {
         right={
           data && (
             // Top right on phones too (2026-09-30, on request - visible without
-            // scrolling): the logo row has room beside the logo, and it adds
-            // no height. Nudged down on phones to line up with the logo's
-            // lettering, which sits low in its box.
-            <div className="flex flex-col items-end gap-0.5 translate-y-1.5 md:translate-y-0 land:translate-y-0">
-              {/* Data & Sources is linked from the home page only (2026-09-30,
-               *  on request); the date stays, as plain text. */}
-              <span className="text-[11px] text-ink-300 whitespace-nowrap">
-                Updated {new Date(data.lastUpdated).toLocaleDateString(undefined, { dateStyle: "medium" })}
-              </span>
-              <span className="flex items-center gap-2">
-                {/* Your saved places and spots (2026-11-08, owner). */}
-                <Link href={savedUrl(cityId)} className="text-[11px] text-ink-300 hover:text-ink-500 whitespace-nowrap" title="Your saved places and spots">
-                  Saved
-                </Link>
-                <Link href={settingsHref} className="text-[11px] text-ink-300 hover:text-ink-500 whitespace-nowrap" title="Score weighting, units and language">
-                  Settings
-                </Link>
-              </span>
-            </div>
+            // scrolling). Saved and Settings are no longer here (2026-11-28,
+            // owner): the date alone, centred on the logo's row.
+            <span className="text-[11px] text-ink-300 whitespace-nowrap">
+              Updated {new Date(data.lastUpdated).toLocaleDateString(undefined, { dateStyle: "medium" })}
+            </span>
           )
         }
       />
