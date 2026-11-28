@@ -30,6 +30,8 @@ interface SpotCardProps {
   target: string | null;
   journey: string | null;
   journeyUrl: string | null;
+  /** Google Street View at the spot (2026-11-28, owner). */
+  streetViewUrl: string;
   saved: boolean;
   /** "Link copied", briefly. */
   shareNote: string | null;
@@ -171,6 +173,10 @@ export function SpotCard(props: SpotCardProps) {
         <button type="button" onClick={props.onShare} className="rounded-full bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink-900 hover:bg-surface-border">
           Share link
         </button>
+        <a href={props.streetViewUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2.5 py-1 text-xs font-medium text-ink-900 hover:bg-surface-border">
+          Street View
+          <ExternalLinkIcon className="h-3 w-3" />
+        </a>
         <span className="ml-auto truncate pr-1 text-[10px] text-ink-500">{shareNote ?? (saved ? "Kept in this browser" : "")}</span>
       </div>
     </div>

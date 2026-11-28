@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { AIRPORT_REACH_KM, driveMinutes, formatDriveTime, ROAD_DETOUR_FACTOR } from "@/lib/dataset/assemble";
-import { fetchRoute, googleMapsDirectionsUrl, ROUTE_ATTRIBUTION, WALK_MAX_KM } from "@/lib/routing";
+import { fetchRoute, googleMapsDirectionsUrl, ROUTE_ATTRIBUTION, streetViewUrl, WALK_MAX_KM } from "@/lib/routing";
 import { formatDistanceKm, useUnitPreferences } from "@/lib/unitPreferences";
 import { drawsTilesAlways, hasMapPlaces, loadMapPlaces, MAP_LAYER_KINDS, osmPoiFilter, yesRadiusKm, type MapPlace } from "@/lib/mapPlaces";
 import { cn } from "@/lib/cn";
@@ -616,6 +616,8 @@ function placeCardHtml(name: string, kind: MapKind, distance: string, lat: numbe
     `<div class="piltri-place-card-meta">${escapeHtml(distance)} from the centre</div>` +
     `<a href="${googleMapsSearchUrl(name ? [name, areaName].filter(Boolean).join(", ") : `${lat.toFixed(5)},${lng.toFixed(5)}`)}" target="_blank" rel="noopener noreferrer" class="piltri-popup-link" ` +
     `style="display:inline-flex; align-items:center; gap:4px;">Open in Google Maps${OPEN_IN_NEW_SVG}</a>` +
+    `<a href="${streetViewUrl({ lat, lng })}" target="_blank" rel="noopener noreferrer" class="piltri-popup-link" ` +
+    `style="display:inline-flex; align-items:center; gap:4px; margin-left:10px;">Street View${OPEN_IN_NEW_SVG}</a>` +
     `</div>`
   );
 }
@@ -1752,6 +1754,10 @@ export function MapView({
   const addressButton = !!placeId;
   const addressTop = buttonsSmall ? spotTop : spotTop + BUTTON_STEP_PX;
   const addressRight = buttonsSmall ? 10 : buttonsRight;
+  /** Street View (2026-11-28, owner): under the address button, on any
+   *  map but a phone's small one (no room in its column). */
+  const streetTop = (addressButton ? addressTop : layersTop) + BUTTON_STEP_PX;
+  const streetRight = addressButton ? addressRight : buttonsRight;
   /** The address box: opened with its own button only (2026-11-12, owner:
    *  each button on its own), on the expanded map. */
   const addressShown = !!placeId && listHere && addressOpen;
@@ -2772,6 +2778,26 @@ export function MapView({
               </svg>
             </button>
           )}
+          {!smallMap && (
+            // Street View where the map is centred, in Google (2026-11-28,
+            // owner) - a link out, no API.
+            <button
+              type="button"
+              onClick={() => {
+                const c = mapRef.current?.getCenter();
+                if (c) window.open(streetViewUrl({ lat: c.lat, lng: c.lng }), "_blank", "noopener,noreferrer");
+              }}
+              aria-label="Street View here, in Google"
+              title="Street View here (opens Google)"
+              style={{ top: streetTop, right: streetRight }}
+              className={cn("absolute z-10 flex h-[29px] w-[29px] items-center justify-center rounded bg-white text-ink-900 shadow-[0_0_0_2px_rgba(0,0,0,0.1)] hover:bg-surface-muted", BUTTON_GLIDE)}
+            >
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <circle cx="12" cy="5" r="2.2" />
+                <path d="M9 21v-6H7.5v-4.5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2V15H15v6" />
+              </svg>
+            </button>
+          )}
           {listShown && (
             // The filter bar (2026-11-11, owner: "the window is actually not
             // needed ... only the buttons at the top, smaller, on all the
@@ -2857,6 +2883,7 @@ export function MapView({
             target={spotTarget}
             journey={spotJourneyText}
             journeyUrl={spotTo ? googleMapsDirectionsUrl(spotA, spotTo, spotTravelMode) : null}
+            streetViewUrl={streetViewUrl(spotA)}
             saved={spotSaved}
             shareNote={shareNote}
             onPick={(key) => setSpotTarget((current) => (current === key ? null : key))}
