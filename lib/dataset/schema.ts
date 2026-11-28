@@ -230,6 +230,14 @@ export const ECONOMY_SOURCES: Record<
     incomeLabel: "Median pay",
     incomeDefinition: "The gross annual pay in the middle of the council area's working residents: half earn more, half less - before tax.",
   },
+  FR: {
+    text: "INSEE: census 2023 (labour force) and Filosofi 2023 (standard of living), by commune (Licence Ouverte)",
+    currency: "EUR",
+    area: "France",
+    unemploymentDefinition: "Residents aged 15-64 who say they are out of work and looking for a job, as a share of those working or looking (census; higher than the official ILO rate, ~7.5% in France).",
+    incomeLabel: "Median standard of living",
+    incomeDefinition: "The disposable income in the middle, after taxes and benefits, per consumption unit (the first adult counts 1, other people 14+ 0.5, children 0.3): half the residents have more, half less. Compared with mainland France's.",
+  },
 };
 
 /** The kinds of recorded crime by town, in this order in crimeRates

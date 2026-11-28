@@ -1,4 +1,6 @@
+import { spawn } from "child_process";
 import { readFileSync } from "fs";
+import { createInterface } from "readline";
 import path from "path";
 import { haversineKm } from "@/lib/geo";
 import type { EncodedBoundary } from "@/lib/dataset/schema";
@@ -224,6 +226,56 @@ async function loadEnglandWales() {
   });
 }
 
+// ---- France -----------------------------------------------------------------
+
+/**
+ * INSEE, by commune (Licence Ouverte), from its Melodi downloads.
+ * Unemployment: the latest census (2023: the 2021-2025 surveys), the
+ * unemployed among the active population aged 15-64, as people declare it
+ * (higher than the ILO rate: 11.4% in France vs ~7.5%), beside France's.
+ * Income: Filosofi 2023, the median standard of living - disposable income
+ * after taxes and benefits, per consumption unit - beside mainland
+ * France's (Filosofi's national figure). Paris, Lyon and Marseille's
+ * arrondissements have theirs too. Small communes' income is withheld
+ * (statistical secrecy): no figure.
+ */
+const MELODI = "https://api.insee.fr/melodi/file";
+const FR_PLACES = new Set(["FR", "GP", "MQ", "GF", "RE", "YT"]);
+
+async function loadFrance() {
+  return cached("economy-fr-v2-2023", async () => {
+    const filoDir = path.join(WORK_DIR, "insee-filosofi-2023");
+    unzipOnce(await downloadOnce(`${MELODI}/DS_FILOSOFI_CC/DS_FILOSOFI_CC_2023_CSV_FR`, "insee/filosofi-cc-2023.zip"), filoDir, "DS_FILOSOFI_CC_2023_data.csv");
+    const income: Record<string, number> = {};
+    let nationalIncome: number | null = null;
+    for (const line of readFileSync(path.join(filoDir, "DS_FILOSOFI_CC_2023_data.csv"), "utf8").split(/\r?\n/)) {
+      if (!line.includes('"MED_SL"')) continue;
+      const [geo, level, , , , , , , value] = line.replace(/"/g, "").split(";");
+      if (!value) continue;
+      if (level === "COM" || level === "ARM") income[geo] = Number(value);
+      else if (level === "FRANCE" && geo === "FM") nationalIncome = Number(value);
+    }
+    // The census file is 1.2 GB unzipped: read straight from the zip.
+    const zip = await downloadOnce(`${MELODI}/DS_RP_EMPLOI_LR_PRINC/DS_RP_EMPLOI_LR_PRINC_2023_CSV_FR`, "insee/rp-emploi-lr-princ-2023.zip");
+    const active: Record<string, number> = {};
+    const unemployed: Record<string, number> = {};
+    const lines = createInterface({ input: spawn("unzip", ["-p", zip, "DS_RP_EMPLOI_LR_PRINC_2023_data.csv"]).stdout, crlfDelay: Infinity });
+    for await (const line of lines) {
+      // Everyone (both sexes, any education) aged 15-64, at the 2023 census.
+      if (!line.includes('"Y15T64";"_T";"POP";"A";"A";2023;')) continue;
+      const [geo, level, sex, status, , , , , , , value] = line.replace(/"/g, "").split(";");
+      if (sex !== "_T" || !(level === "COM" || level === "ARM" || (level === "FRANCE" && geo === "F"))) continue;
+      const key = level === "FRANCE" ? "national" : geo;
+      if (status === "1T2") active[key] = Number(value);
+      else if (status === "2") unemployed[key] = Number(value);
+    }
+    const unemployment: Record<string, number> = {};
+    for (const [geo, n] of Object.entries(active)) if (n >= 200 && unemployed[geo] != null) unemployment[geo] = Math.round((unemployed[geo] / n) * 1000) / 10;
+    log("economy", `France: unemployment for ${Object.keys(unemployment).length} communes, income for ${Object.keys(income).length}`);
+    return { unemployment, income, nationalIncome, year: "2023" };
+  });
+}
+
 // ---- All countries ----------------------------------------------------------
 
 export async function sampleLocalEconomy(
@@ -231,13 +283,14 @@ export async function sampleLocalEconomy(
   /** The place's outline (its border, or its built-up area), if any. */
   outlineOf: (i: number) => EncodedBoundary | null
 ): Promise<LocalEconomy[]> {
-  return cached(`local-economy-v6-${pointsKey(places)}`, async () => {
+  return cached(`local-economy-v8-${pointsKey(places)}`, async () => {
     const usAdmin = new Map<number, { state: string; county: string }>();
     const countyNames = new Map<string, string>();
     // British places' council area (GeoNames' second level: Scotland's
     // councils, "Greater London"), for towns without neighbourhoods inside.
     const gbCouncilNames = new Map<string, string>();
     const gbCouncilOf = new Map<number, string>();
+    const frCommuneOf = new Map<number, string>();
     for (const line of readFileSync(await downloadOnce("https://download.geonames.org/export/dump/admin2Codes.txt", "admin2Codes.txt"), "utf8").split("\n")) {
       const [code, name] = line.split("\t");
       if (code?.startsWith("US.")) countyNames.set(code.slice(3), name);
@@ -248,12 +301,15 @@ export async function sampleLocalEconomy(
       const c = line.split("\t");
       if (c[8] === "US") usAdmin.set(Number(c[0]), { state: c[10], county: c[11] });
       else if (c[8] === "GB") gbCouncilOf.set(Number(c[0]), `${c[10]}.${c[11]}`);
+      // French places' INSEE commune code.
+      else if (FR_PLACES.has(c[8]) && c[13]) frCommuneOf.set(Number(c[0]), c[13]);
     }
     const us = places.some((p) => p.countryCode === "US") ? await loadUnitedStates() : null;
     if (us) {
       // State postal code -> FIPS, from the gazetteer's codes.
       for (const [state, list] of Object.entries(us.places)) if (list[0]) stateFips.set(state, list[0].geoid.slice(0, 2));
     }
+    const fr = places.some((p) => FR_PLACES.has(p.countryCode)) ? await loadFrance() : null;
     const gb = places.some((p) => p.countryCode === "GB") ? await loadEnglandWales() : null;
     const grid = gb ? await englandWalesNeighbourhoods() : null;
     // England and Wales' rate: every neighbourhood's claimants over its residents aged 16-64.
@@ -316,6 +372,24 @@ export async function sampleLocalEconomy(
           source: "GB",
         };
       }
+      if (fr && FR_PLACES.has(p.countryCode)) {
+        const code = frCommuneOf.get(p.geonameId) ?? "";
+        const rate = fr.unemployment[code];
+        const income = fr.income[code];
+        if (rate == null && income == null) return EMPTY;
+        own++;
+        return {
+          unemploymentPct: rate ?? null,
+          unemploymentNationalPct: rate == null ? null : fr.unemployment.national ?? null,
+          unemploymentYear: rate == null ? null : fr.year,
+          unemploymentArea: null,
+          incomeMedian: income ?? null,
+          incomeVsNationalPct: income && fr.nationalIncome ? Math.round((income / fr.nationalIncome) * 100) : null,
+          incomeYear: income ? fr.year : null,
+          incomeArea: null,
+          source: "FR",
+        };
+      }
       if (us && p.countryCode === "US") {
         const admin = usAdmin.get(p.geonameId);
         if (!admin) return EMPTY;
@@ -359,4 +433,4 @@ export async function sampleLocalEconomy(
   });
 }
 
-export const LOCAL_ECONOMY_SOURCE = "US: Bureau of Labor Statistics, Local Area Unemployment Statistics; Census Bureau, American Community Survey 5-year estimates (public domain). England and Wales: ONS claimant count and Annual Survey of Hours and Earnings, via Nomis (Open Government Licence)";
+export const LOCAL_ECONOMY_SOURCE = "US: Bureau of Labor Statistics, Local Area Unemployment Statistics; Census Bureau, American Community Survey 5-year estimates (public domain). Great Britain: ONS claimant count and Annual Survey of Hours and Earnings, via Nomis (Open Government Licence). France: INSEE census 2023 and Filosofi 2023 (Licence Ouverte)";
