@@ -230,6 +230,14 @@ export const ECONOMY_SOURCES: Record<
     incomeLabel: "Median pay",
     incomeDefinition: "The gross annual pay in the middle of the council area's working residents: half earn more, half less - before tax.",
   },
+  NL: {
+    text: "CBS: Arbeidsdeelname, regionale indeling (labour force survey) and Kerncijfers wijken en buurten, by municipality (CC BY 4.0)",
+    currency: "EUR",
+    area: "The Netherlands",
+    unemploymentDefinition: "The share of the labour force (people aged 15-74 working or looking for work) out of a job and looking for one - the municipality's, from the labour force survey.",
+    incomeLabel: "Household income",
+    incomeDefinition: "The average disposable income of households, adjusted for their size (standardised) - the municipality's.",
+  },
   FR: {
     text: "INSEE: census 2023 (labour force) and Filosofi 2023 (standard of living), by commune (Licence Ouverte)",
     currency: "EUR",

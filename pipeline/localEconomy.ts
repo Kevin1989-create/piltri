@@ -276,6 +276,78 @@ async function loadFrance() {
   });
 }
 
+// ---- Netherlands ------------------------------------------------------------
+
+/**
+ * CBS, by municipality (CC BY 4.0), from its OData API. Unemployment: the
+ * labour force survey's regional figures ("Arbeidsdeelname; regionale
+ * indeling"), the latest year. Income: the district key figures'
+ * ("Kerncijfers wijken en buurten") average standardised household income
+ * - disposable, adjusted for household size - from the newest table that
+ * has it (income lags the table by two years). A village has its
+ * municipality's figures, marked as such; its main town (30%+ of the
+ * residents) has them as its own.
+ */
+const CBS = "https://opendata.cbs.nl/ODataApi/odata";
+const CBS_LABOUR_TABLES = ["86271NED", "86088NED"];
+const CBS_KEY_FIGURE_TABLES = [
+  { id: "86358NED", year: 2026 },
+  { id: "86165NED", year: 2025 },
+  { id: "85984NED", year: 2024 },
+];
+
+async function cbsRows(table: string, filter: string): Promise<Record<string, unknown>[]> {
+  const rows: Record<string, unknown>[] = [];
+  let url: string | undefined = `${CBS}/${table}/TypedDataSet?$format=json&$filter=${encodeURIComponent(filter)}`;
+  while (url) {
+    const page = (await (await fetchWithRetry(url)).json()) as { value: Record<string, unknown>[]; "odata.nextLink"?: string };
+    rows.push(...page.value);
+    url = page["odata.nextLink"];
+  }
+  return rows;
+}
+
+async function loadNetherlands() {
+  return cached(`economy-nl-v1-${new Date().toISOString().slice(0, 7)}`, async () => {
+    const unemployment: Record<string, number> = {};
+    let unemploymentYear = "";
+    for (const table of CBS_LABOUR_TABLES) {
+      const periods = (await (await fetchWithRetry(`${CBS}/${table}/Perioden?$format=json`)).json()) as { value: { Key: string }[] };
+      const latest = periods.value.map((p) => p.Key).filter((k) => k.endsWith("JJ00")).sort().at(-1);
+      if (!latest) continue;
+      for (const r of await cbsRows(table, `Persoonskenmerken eq 'T009002' and Perioden eq '${latest}'`)) {
+        const region = String(r.RegioS).trim();
+        const rate = r.Werkloosheidspercentage_13 as number | null;
+        if (rate != null && (region.startsWith("GM") || region === "NL01")) unemployment[region === "NL01" ? "national" : region] = rate;
+      }
+      if (unemployment.national != null) {
+        unemploymentYear = latest.slice(0, 4);
+        break;
+      }
+    }
+    const income: Record<string, number> = {};
+    const residents: Record<string, number> = {};
+    const names: Record<string, string> = {};
+    let incomeYear = "";
+    for (const { id, year } of CBS_KEY_FIGURE_TABLES) {
+      const rows = await cbsRows(id, "startswith(WijkenEnBuurten,'GM') or startswith(WijkenEnBuurten,'NL')").catch(() => []);
+      const national = rows.find((r) => String(r.WijkenEnBuurten).startsWith("NL"));
+      if (!national || national.GemGestandaardiseerdInkomen_83 == null) continue;
+      for (const r of rows) {
+        const code = String(r.WijkenEnBuurten).trim();
+        const value = r.GemGestandaardiseerdInkomen_83 as number | null;
+        if (value != null) income[code.startsWith("NL") ? "national" : code] = Math.round(value * 1000);
+        residents[code] = (r.AantalInwoners_5 as number) ?? 0;
+        names[code] = String(r.Gemeentenaam_1 ?? "").trim();
+      }
+      incomeYear = String(year - 2);
+      break;
+    }
+    log("economy", `Netherlands: unemployment for ${Object.keys(unemployment).length - 1} municipalities (${unemploymentYear}), income for ${Object.keys(income).length - 1} (${incomeYear})`);
+    return { unemployment, unemploymentYear, income, incomeYear, residents, names };
+  });
+}
+
 // ---- All countries ----------------------------------------------------------
 
 export async function sampleLocalEconomy(
@@ -283,7 +355,7 @@ export async function sampleLocalEconomy(
   /** The place's outline (its border, or its built-up area), if any. */
   outlineOf: (i: number) => EncodedBoundary | null
 ): Promise<LocalEconomy[]> {
-  return cached(`local-economy-v8-${pointsKey(places)}`, async () => {
+  return cached(`local-economy-v9-${pointsKey(places)}`, async () => {
     const usAdmin = new Map<number, { state: string; county: string }>();
     const countyNames = new Map<string, string>();
     // British places' council area (GeoNames' second level: Scotland's
@@ -291,6 +363,7 @@ export async function sampleLocalEconomy(
     const gbCouncilNames = new Map<string, string>();
     const gbCouncilOf = new Map<number, string>();
     const frCommuneOf = new Map<number, string>();
+    const nlMunicipalityOf = new Map<number, string>();
     for (const line of readFileSync(await downloadOnce("https://download.geonames.org/export/dump/admin2Codes.txt", "admin2Codes.txt"), "utf8").split("\n")) {
       const [code, name] = line.split("\t");
       if (code?.startsWith("US.")) countyNames.set(code.slice(3), name);
@@ -303,6 +376,7 @@ export async function sampleLocalEconomy(
       else if (c[8] === "GB") gbCouncilOf.set(Number(c[0]), `${c[10]}.${c[11]}`);
       // French places' INSEE commune code.
       else if (FR_PLACES.has(c[8]) && c[13]) frCommuneOf.set(Number(c[0]), c[13]);
+      else if (c[8] === "NL" && c[11]) nlMunicipalityOf.set(Number(c[0]), `GM${c[11]}`);
     }
     const us = places.some((p) => p.countryCode === "US") ? await loadUnitedStates() : null;
     if (us) {
@@ -310,6 +384,7 @@ export async function sampleLocalEconomy(
       for (const [state, list] of Object.entries(us.places)) if (list[0]) stateFips.set(state, list[0].geoid.slice(0, 2));
     }
     const fr = places.some((p) => FR_PLACES.has(p.countryCode)) ? await loadFrance() : null;
+    const nl = places.some((p) => p.countryCode === "NL") ? await loadNetherlands() : null;
     const gb = places.some((p) => p.countryCode === "GB") ? await loadEnglandWales() : null;
     const grid = gb ? await englandWalesNeighbourhoods() : null;
     // England and Wales' rate: every neighbourhood's claimants over its residents aged 16-64.
@@ -370,6 +445,28 @@ export async function sampleLocalEconomy(
           incomeYear: income ? gb.payYear : null,
           incomeArea: income ? councilLabel : null,
           source: "GB",
+        };
+      }
+      if (nl && p.countryCode === "NL") {
+        const code = nlMunicipalityOf.get(p.geonameId) ?? "";
+        const rate = nl.unemployment[code];
+        const income = nl.income[code];
+        if (rate == null && income == null) return EMPTY;
+        // The municipality's main town (30%+ of its residents) has them as its own.
+        const main = p.population >= 0.3 * (nl.residents[code] ?? Infinity);
+        const label = main ? null : `the municipality of ${nl.names[code] || code}`;
+        if (main) own++;
+        else area++;
+        return {
+          unemploymentPct: rate ?? null,
+          unemploymentNationalPct: rate == null ? null : nl.unemployment.national ?? null,
+          unemploymentYear: rate == null ? null : nl.unemploymentYear,
+          unemploymentArea: rate == null ? null : label,
+          incomeMedian: income ?? null,
+          incomeVsNationalPct: income && nl.income.national ? Math.round((income / nl.income.national) * 100) : null,
+          incomeYear: income ? nl.incomeYear : null,
+          incomeArea: income ? label : null,
+          source: "NL",
         };
       }
       if (fr && FR_PLACES.has(p.countryCode)) {
@@ -433,4 +530,4 @@ export async function sampleLocalEconomy(
   });
 }
 
-export const LOCAL_ECONOMY_SOURCE = "US: Bureau of Labor Statistics, Local Area Unemployment Statistics; Census Bureau, American Community Survey 5-year estimates (public domain). Great Britain: ONS claimant count and Annual Survey of Hours and Earnings, via Nomis (Open Government Licence). France: INSEE census 2023 and Filosofi 2023 (Licence Ouverte)";
+export const LOCAL_ECONOMY_SOURCE = "US: Bureau of Labor Statistics, Local Area Unemployment Statistics; Census Bureau, American Community Survey 5-year estimates (public domain). Great Britain: ONS claimant count and Annual Survey of Hours and Earnings, via Nomis (Open Government Licence). France: INSEE census 2023 and Filosofi 2023 (Licence Ouverte). Netherlands: CBS regional labour force and district key figures (CC BY 4.0)";
