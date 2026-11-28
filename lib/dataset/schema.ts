@@ -230,6 +230,13 @@ export const ECONOMY_SOURCES: Record<
     incomeLabel: "Median pay",
     incomeDefinition: "The gross annual pay in the middle of the council area's working residents: half earn more, half less - before tax.",
   },
+  CA: {
+    text: "Statistics Canada, 2021 census: tables 98-10-0485 (labour force status) and 98-10-0057 (household income), by census subdivision (Open Government Licence - Canada)",
+    currency: "CAD",
+    area: "Canada",
+    unemploymentDefinition: "The share of the labour force (people 15+ working or looking for work) out of a job and looking for one, in census week (May 2021, still marked by the pandemic).",
+    incomeDefinition: "The household income in the middle, before tax, in 2020: half of the households earn more, half less.",
+  },
   ES: {
     text: "INE: Atlas de distribución de renta de los hogares (from tax records), by municipality",
     currency: "EUR",

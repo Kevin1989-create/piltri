@@ -3,8 +3,8 @@ import { createReadStream, readFileSync } from "fs";
 import { createInterface } from "readline";
 import path from "path";
 import { haversineKm } from "@/lib/geo";
-import type { EncodedBoundary } from "@/lib/dataset/schema";
-import { englandWalesNeighbourhoods, neighbourhoodsInside } from "./crime";
+import { decodeBoundary, type EncodedBoundary } from "@/lib/dataset/schema";
+import { englandWalesNeighbourhoods, inside, neighbourhoodsInside } from "./crime";
 import { cached, downloadOnce, fetchWithRetry, log, pointsKey, unzipOnce, WORK_DIR } from "./util";
 
 /**
@@ -397,6 +397,65 @@ async function loadSpain() {
   });
 }
 
+// ---- Canada ------------------------------------------------------------------
+
+/**
+ * Statistics Canada, 2021 census (Open Government Licence - Canada), its
+ * full-table downloads: the unemployment rate (table 98-10-0485, May 2021)
+ * and the median household total income (98-10-0057, 2020) of every census
+ * subdivision (municipality) and census division, beside Canada's. A place
+ * is the subdivision GeoNames codes it in (or of its name in its
+ * province); otherwise its census division's figures, named as such.
+ */
+const STATCAN_TABLES = "https://www150.statcan.gc.ca/n1/tbl/csv";
+
+/** One CSV line's fields (quoted fields may hold commas). */
+function csvFields(line: string): string[] {
+  const out: string[] = [];
+  for (const m of line.matchAll(/(?:^|,)(?:"([^"]*(?:""[^"]*)*)"|([^,]*))/g)) out.push(m[1] != null ? m[1].replace(/""/g, '"') : m[2]);
+  return out;
+}
+
+async function statcanTable(pid: string, keep: (f: string[]) => boolean): Promise<string[][]> {
+  const zip = await downloadOnce(`${STATCAN_TABLES}/${pid}-eng.zip`, `statcan/${pid}-eng.zip`);
+  const rows: string[][] = [];
+  const lines = createInterface({ input: spawn("unzip", ["-p", zip, `${pid}.csv`]).stdout, crlfDelay: Infinity });
+  for await (const line of lines) {
+    const f = csvFields(line);
+    if (keep(f)) rows.push(f);
+  }
+  return rows;
+}
+
+async function loadCanada() {
+  return cached("economy-ca-v1-2021", async () => {
+    // Areas by their code (the DGUID's end): "national", a division's 4 digits, a subdivision's 7.
+    const areaOf = (dguid: string) => (dguid.startsWith("2021A0000") ? "national" : /^2021A000[35]/.test(dguid) ? dguid.slice(9) : null);
+    const unemployment: Record<string, number> = {};
+    const names: Record<string, string> = {};
+    for (const f of await statcanTable("98100485", (f) => f[3] === "Unemployment rate" && f[4] === "Total - Age")) {
+      const area = areaOf(f[2]);
+      if (area && f[6] !== "" && !Number.isNaN(Number(f[6]))) {
+        unemployment[area] = Number(f[6]);
+        names[area] = f[1];
+      }
+    }
+    const income: Record<string, number> = {};
+    for (const f of await statcanTable("98100057", (f) => f[3] === "Total - Households by household size" && f[4]?.startsWith("Total"))) {
+      const area = areaOf(f[2]);
+      if (area && f[10] !== "" && Number(f[10]) > 0) {
+        income[area] = Number(f[10]);
+        names[area] = f[1];
+      }
+    }
+    log("economy", `Canada: unemployment for ${Object.keys(unemployment).length} areas, income for ${Object.keys(income).length}`);
+    return { unemployment, income, names };
+  });
+}
+
+/** GeoNames' Canadian province codes -> Statistics Canada's. */
+const CA_PROVINCE: Record<string, string> = { "01": "48", "02": "59", "03": "46", "04": "13", "05": "10", "07": "12", "08": "35", "09": "11", "10": "24", "11": "47", "12": "60", "13": "61", "14": "62" };
+
 // ---- All countries ----------------------------------------------------------
 
 export async function sampleLocalEconomy(
@@ -404,7 +463,7 @@ export async function sampleLocalEconomy(
   /** The place's outline (its border, or its built-up area), if any. */
   outlineOf: (i: number) => EncodedBoundary | null
 ): Promise<LocalEconomy[]> {
-  return cached(`local-economy-v11-${pointsKey(places)}`, async () => {
+  return cached(`local-economy-v13-${pointsKey(places)}`, async () => {
     const usAdmin = new Map<number, { state: string; county: string }>();
     const countyNames = new Map<string, string>();
     // British places' council area (GeoNames' second level: Scotland's
@@ -413,6 +472,7 @@ export async function sampleLocalEconomy(
     const gbCouncilOf = new Map<number, string>();
     const frCommuneOf = new Map<number, string>();
     const nlMunicipalityOf = new Map<number, string>();
+    const caCodesOf = new Map<number, { province: string; division: string; subdivision: string }>();
     const esMunicipalityOf = new Map<number, string>();
     for (const line of readFileSync(await downloadOnce("https://download.geonames.org/export/dump/admin2Codes.txt", "admin2Codes.txt"), "utf8").split("\n")) {
       const [code, name] = line.split("\t");
@@ -427,6 +487,7 @@ export async function sampleLocalEconomy(
       // French places' INSEE commune code.
       else if (FR_PLACES.has(c[8]) && c[13]) frCommuneOf.set(Number(c[0]), c[13]);
       else if (c[8] === "NL" && c[11]) nlMunicipalityOf.set(Number(c[0]), `GM${c[11]}`);
+      else if (c[8] === "CA") caCodesOf.set(Number(c[0]), { province: c[10], division: c[11], subdivision: c[12] });
       // Spain: GeoNames' admin3 is INE's municipality code.
       else if (c[8] === "ES" && /^\d{5}$/.test(c[12] ?? "")) esMunicipalityOf.set(Number(c[0]), c[12]);
     }
@@ -438,6 +499,14 @@ export async function sampleLocalEconomy(
     const fr = places.some((p) => FR_PLACES.has(p.countryCode)) ? await loadFrance() : null;
     const nl = places.some((p) => p.countryCode === "NL") ? await loadNetherlands() : null;
     const es = places.some((p) => p.countryCode === "ES") ? await loadSpain() : null;
+    const ca = places.some((p) => p.countryCode === "CA") ? await loadCanada() : null;
+    // Canadian subdivisions by province and name.
+    const caByName = new Map<string, string[]>();
+    for (const [code, name] of Object.entries(ca?.names ?? {}))
+      if (code.length === 7) {
+        const key = `${code.slice(0, 2)}|${name.toLowerCase()}`;
+        caByName.set(key, [...(caByName.get(key) ?? []), code]);
+      }
     // Each Spanish municipality's largest place: its figure is that place's own.
     const esMain = new Map<string, number>();
     places.forEach((p, i) => {
@@ -504,6 +573,41 @@ export async function sampleLocalEconomy(
           incomeYear: income ? gb.payYear : null,
           incomeArea: income ? councilLabel : null,
           source: "GB",
+        };
+      }
+      if (ca && p.countryCode === "CA") {
+        const codes = caCodesOf.get(p.geonameId);
+        const division = codes && /^\d{4}$/.test(codes.division) ? codes.division : null;
+        const province = division?.slice(0, 2) ?? (codes ? CA_PROVINCE[codes.province] : undefined);
+        // GeoNames' subdivision code when it has the full one; else the
+        // subdivision of the place's name in its province (in its division,
+        // when there are several).
+        const named = province ? caByName.get(`${province}|${p.cityName.toLowerCase()}`) ?? [] : [];
+        const subdivision =
+          codes && /^\d{7}$/.test(codes.subdivision) && ca.names[codes.subdivision]
+            ? codes.subdivision
+            : named.length === 1
+              ? named[0]
+              : named.find((c) => division && c.startsWith(division));
+        const geo = subdivision && (ca.unemployment[subdivision] != null || ca.income[subdivision] != null) ? subdivision : division;
+        if (!geo) return EMPTY;
+        const rate = ca.unemployment[geo];
+        const income = ca.income[geo];
+        if (rate == null && income == null) return EMPTY;
+        const isOwn = geo === subdivision && ca.names[geo]?.toLowerCase() === p.cityName.toLowerCase();
+        const label = isOwn ? null : ca.names[geo] ?? null;
+        if (isOwn) own++;
+        else area++;
+        return {
+          unemploymentPct: rate ?? null,
+          unemploymentNationalPct: rate == null ? null : ca.unemployment.national ?? null,
+          unemploymentYear: rate == null ? null : "2021",
+          unemploymentArea: rate == null ? null : label,
+          incomeMedian: income ?? null,
+          incomeVsNationalPct: income && ca.income.national ? Math.round((income / ca.income.national) * 100) : null,
+          incomeYear: income ? "2020" : null,
+          incomeArea: income ? label : null,
+          source: "CA",
         };
       }
       if (es && p.countryCode === "ES") {
@@ -600,9 +704,42 @@ export async function sampleLocalEconomy(
       }
       return EMPTY;
     });
-    log("economy", `local economy: ${own} places with their own figures, ${area} with their county's`);
+    // A place inside a city with figures of its own and none of its own (a
+    // borough: Montréal's, Québec's) gets the city's, marked as such - the
+    // smallest such city around it (as recorded crime).
+    const countries = new Set(places.filter((_, i) => out[i].source).map((p) => p.countryCode));
+    const cityGrid = new Map<string, number[]>();
+    out.forEach((r, i) => {
+      if (!r.source || r.unemploymentArea || r.incomeArea || !outlineOf(i)) return;
+      const key = `${Math.floor(places[i].lng * 2)},${Math.floor(places[i].lat * 2)}`;
+      cityGrid.set(key, [...(cityGrid.get(key) ?? []), i]);
+    });
+    const decoded = new Map<number, number[][][][]>();
+    let contained = 0;
+    places.forEach((p, i) => {
+      if (out[i].source || !countries.has(p.countryCode)) return;
+      let best: number | null = null;
+      for (let dx = -1; dx <= 1; dx++)
+        for (let dy = -1; dy <= 1; dy++)
+          for (const j of cityGrid.get(`${Math.floor(p.lng * 2) + dx},${Math.floor(p.lat * 2) + dy}`) ?? []) {
+            const c = places[j];
+            if (c.countryCode !== p.countryCode || c.population <= p.population) continue;
+            if (best != null && places[best].population <= c.population) continue;
+            if (!decoded.has(j)) decoded.set(j, decodeBoundary(outlineOf(j)!));
+            if (inside(p.lng, p.lat, decoded.get(j)!)) best = j;
+          }
+      if (best == null) return;
+      const city = out[best];
+      out[i] = {
+        ...city,
+        unemploymentArea: city.unemploymentPct == null ? null : places[best].cityName,
+        incomeArea: city.incomeMedian == null ? null : places[best].cityName,
+      };
+      contained++;
+    });
+    log("economy", `local economy: ${own} places with their own figures, ${area} with their area's, ${contained} with their city's`);
     return out;
   });
 }
 
-export const LOCAL_ECONOMY_SOURCE = "US: Bureau of Labor Statistics, Local Area Unemployment Statistics; Census Bureau, American Community Survey 5-year estimates (public domain). Great Britain: ONS claimant count and Annual Survey of Hours and Earnings, via Nomis (Open Government Licence). France: INSEE census 2023 and Filosofi 2023 (Licence Ouverte). Netherlands: CBS regional labour force and district key figures (CC BY 4.0). Spain: INE Atlas de distribución de renta de los hogares";
+export const LOCAL_ECONOMY_SOURCE = "US: Bureau of Labor Statistics, Local Area Unemployment Statistics; Census Bureau, American Community Survey 5-year estimates (public domain). Great Britain: ONS claimant count and Annual Survey of Hours and Earnings, via Nomis (Open Government Licence). France: INSEE census 2023 and Filosofi 2023 (Licence Ouverte). Netherlands: CBS regional labour force and district key figures (CC BY 4.0). Spain: INE Atlas de distribución de renta de los hogares. Canada: Statistics Canada, 2021 census (Open Government Licence - Canada)";

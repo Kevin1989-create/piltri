@@ -780,7 +780,7 @@ async function loadSpain(): Promise<{ byMunicipality: Record<string, (number | n
 }
 
 /** Ray casting over a GeoJSON-style multipolygon ([lng, lat] rings, holes after the outer one). */
-function inside(lng: number, lat: number, polygons: number[][][][]): boolean {
+export function inside(lng: number, lat: number, polygons: number[][][][]): boolean {
   let hit = false;
   for (const rings of polygons)
     for (const ring of rings)
