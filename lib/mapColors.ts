@@ -123,7 +123,11 @@ export function emphasizeStreets(map: MaplibreMap): void {
   }
   // Buildings a touch firmer, so blocks and streets stand apart.
   if (map.getLayer("building")) map.setPaintProperty("building", "fill-color", "#E3DBD0");
-  if (map.getLayer("building-3d")) map.setPaintProperty("building-3d", "fill-extrusion-color", "#E6DED3");
+  // Flat buildings at every zoom, not 3D blocks (2026-11-28, owner: the map
+  // felt slow): the map is always seen from straight above, where the
+  // extrusions only cost - the heaviest layer of the style on phones.
+  if (map.getLayer("building-3d")) map.setLayoutProperty("building-3d", "visibility", "none");
+  if (map.getLayer("building")) map.setLayerZoomRange("building", 13, 24);
   // Shopping and business districts, under the roads.
   const firstRoad = map.getStyle()?.layers?.find((l) => "source-layer" in l && l["source-layer"] === "transportation")?.id;
   if (!map.getLayer("piltri-shopping-areas")) {

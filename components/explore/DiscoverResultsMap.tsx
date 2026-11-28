@@ -70,6 +70,8 @@ export function DiscoverResultsMap({ points }: DiscoverResultsMapProps) {
       zoom: 1.5,
       // The credit is a line in the corner (MapCredit), not a pop-up.
       attributionControl: false,
+      // At most two pixels per CSS pixel (2026-11-28, as the city map).
+      pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
     });
     labelsInEnglish(map);
     map.addControl(new maplibregl.NavigationControl(), "top-right");

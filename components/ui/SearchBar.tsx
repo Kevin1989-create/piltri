@@ -7,14 +7,17 @@ import { prefetchSearch, searchCities } from "@/lib/dataset/search";
 import { cityUrl } from "@/lib/urls";
 import { cityIdFor } from "@/lib/dataset/schema";
 import type { CitySearchResult } from "@/lib/types";
+import { ArrowRightIcon, SearchIcon } from "@/components/ui/icons";
 
 interface SearchBarProps {
   initialValue?: string;
   placeholder?: string;
   /** Focus on load - with a mouse/trackpad only (not on phones). */
   autoFocus?: boolean;
-  /** "block": square, hard ink edge - the home page (2026-11-21). */
-  variant?: "landing" | "compact" | "block";
+  /** "hero": the home page's main element (2026-11-28, owner: "the search
+   *  bar is the main function really") - large, white, a magnifier and a
+   *  Search button. "block": square, hard ink edge (2026-11-21, unused). */
+  variant?: "landing" | "compact" | "block" | "hero";
   className?: string;
   /** If provided, selecting a result calls this instead of navigating to
    *  the results page — used by the Compare page to add a city to the
@@ -134,8 +137,25 @@ export function SearchBar({
     if (e.key === "Enter" && activeIndex >= 0 && results[activeIndex]) {
       e.preventDefault();
       selectCity(results[activeIndex]);
+    } else if (e.key === "Enter" && variant === "hero") {
+      e.preventDefault();
+      void goToBest();
     }
   }
+
+  /** The hero's Search button (and Enter with nothing highlighted): the
+   *  best match for what's typed, or back to the field when it's empty. */
+  async function goToBest() {
+    if (!value.trim()) {
+      inputRef.current?.focus();
+      return;
+    }
+    const best = results[0] ?? (await searchCities(value).catch(() => []))[0];
+    if (best) selectCity(best);
+    else inputRef.current?.focus();
+  }
+
+  const hero = variant === "hero";
 
   // No default width on the wrapper below, on purpose — this sits inside a
   // flex row on the results page nav bar, where a base "w-full" would tie in
@@ -146,6 +166,7 @@ export function SearchBar({
   // dropping the default costs nothing there.
   return (
     <div className={cn("relative", className)}>
+      {hero && <SearchIcon aria-hidden className="pointer-events-none absolute left-4 sm:left-5 top-1/2 h-5 w-5 sm:h-6 sm:w-6 -translate-y-1/2 text-piltri-amber" />}
       <input
         ref={inputRef}
         type="text"
@@ -166,7 +187,14 @@ export function SearchBar({
           // plain border-surface-border, not the brand amber.
           "w-full bg-surface font-sans text-ink-900",
           "placeholder:text-ink-300 focus:outline-none transition-[colors,box-shadow]",
-          variant === "block"
+          hero
+            ? cn(
+                "h-14 sm:h-16 rounded-2xl border border-ink-900/10 pl-12 sm:pl-14 pr-[4.25rem] sm:pr-36 text-[17px] sm:text-lg placeholder:text-ink-500",
+                // A warm lift, and an amber glow while typing.
+                "shadow-[0_1px_2px_rgba(30,26,22,0.06),0_14px_36px_-12px_rgba(150,96,15,0.35)]",
+                "focus:border-piltri-amber/60 focus:shadow-[0_0_0_4px_rgba(186,117,23,0.16),0_14px_36px_-12px_rgba(150,96,15,0.4)]"
+              )
+            : variant === "block"
             ? "rounded-none border-[1.5px] border-ink-900 px-4 sm:px-5 py-4 text-base focus:shadow-[4px_4px_0_0_#BA7517]"
             : variant === "landing"
               ? "rounded-pill border border-surface-border px-4 sm:px-6 py-4 text-base shadow-card"
@@ -178,12 +206,32 @@ export function SearchBar({
         role="combobox"
       />
 
+      {hero && (
+        <button
+          type="button"
+          onClick={() => void goToBest()}
+          aria-label="Search"
+          className={cn(
+            "absolute right-2 top-1/2 -translate-y-1/2 flex items-center justify-center gap-2 rounded-xl bg-piltri-amber text-white",
+            "h-10 w-12 sm:h-12 sm:w-auto sm:px-5 text-base font-medium",
+            "transition-colors hover:bg-piltri-amber-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-piltri-amber focus-visible:ring-offset-2"
+          )}
+        >
+          <span className="hidden sm:inline">Search</span>
+          <ArrowRightIcon aria-hidden className="h-5 w-5" />
+        </button>
+      )}
+
       {open && results.length > 0 && (
         <ul
           role="listbox"
           className={cn(
             "absolute z-20 mt-2 w-full bg-surface overflow-hidden",
-            variant === "block" ? "border-[1.5px] border-ink-900" : "rounded-card border border-surface-border shadow-card"
+            hero
+              ? "rounded-2xl border border-ink-900/10 shadow-[0_18px_48px_-12px_rgba(30,26,22,0.28)]"
+              : variant === "block"
+                ? "border-[1.5px] border-ink-900"
+                : "rounded-card border border-surface-border shadow-card"
           )}
         >
           {results.map((city, i) => (

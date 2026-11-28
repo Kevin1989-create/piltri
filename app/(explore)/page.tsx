@@ -9,18 +9,17 @@ import { manifest } from "@/lib/dataset/files";
 import { leaderboardsUrl, savedUrl, searchUrl, SETTINGS_URL, sourcesUrl } from "@/lib/urls";
 import { cn } from "@/lib/cn";
 
-/** Home (2026-11-21, owner: "a bit sad ... still clean and brutalist, but
- *  for the user to understand what is going on"). Plain blocks with hard
- *  ink edges, on the same width and margins as every page it opens: who we
- *  are, the search, the five ways in, and today's places to try.
+/** Home (2026-11-28 redesign, owner: "looks cheap ... has to be awesome,
+ *  slick, and the search bar is the main function really"). One element
+ *  is loud - the search: large, white, lifted, with its own button. The
+ *  rest is quiet: the name and the promise above it, the ways in as light
+ *  tiles, today's places on one line.
  *
  *  Exactly one screen, never a scroll (2026-11-21/22, owner): the page is
  *  the screen's height and tightens on short screens (the max-height
- *  steps). On a phone (2026-11-22, owner: "use the full page ... the section
- *  right below the intro + research") the ways in come straight after the
- *  search and stretch to fill the screen, today's places along the bottom;
- *  on a laptop, as before - the intro, search and today's places on the
- *  left, the ways in on the right. */
+ *  steps). On a phone the search comes right after the name, the ways in
+ *  fill what's left, today's places along the bottom; on a laptop the
+ *  intro, search and today's places on the left, the ways in on the right. */
 
 const WAYS_IN: { href: string; title: string; text: string; Icon: ComponentType<SVGProps<SVGSVGElement>>; wide?: boolean }[] = [
   { href: "/quiz", title: "Take the quiz", text: "Eight silly questions, your best matches.", Icon: QuizIcon, wide: true },
@@ -38,50 +37,47 @@ export default function ExploreLandingPage() {
 
       <div
         className={cn(
-          "flex-1 min-h-0 w-full mx-auto flex flex-col lg:justify-center pt-4 pb-3 sm:pt-8 sm:pb-8 lg:pb-14",
+          "flex-1 min-h-0 w-full mx-auto flex flex-col lg:justify-center pt-5 pb-3 sm:pt-10 sm:pb-8 lg:pb-16",
           "[@media(max-height:700px)]:pt-3 [@media(max-height:700px)]:pb-2",
           PAGE_WIDTH,
           PAGE_GUTTER
         )}
       >
-        {/* Phones: intro, ways in (filling what's left), today's places.
-         *  Laptops: intro and today's places on the left, ways in on the right. */}
         <div
           className={cn(
-            "flex-1 min-h-0 grid gap-4 sm:gap-6 grid-rows-[auto_minmax(0,1fr)_auto] [grid-template-areas:'intro'_'ways'_'picks']",
-            "lg:flex-none lg:grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:[grid-template-areas:'intro_ways'_'picks_ways'] lg:gap-x-12 lg:gap-y-3",
+            "flex-1 min-h-0 grid gap-5 sm:gap-7 grid-rows-[auto_minmax(0,1fr)_auto] [grid-template-areas:'intro'_'ways'_'picks']",
+            "lg:flex-none lg:grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:[grid-template-areas:'intro_ways'_'picks_ways'] lg:gap-x-16 lg:gap-y-5",
             "[@media(max-height:700px)]:gap-3"
           )}
         >
-          <section className="[grid-area:intro]">
-            <p className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.18em] text-ink-500">
-              <span className="inline-block h-2 w-2 bg-piltri-amber" aria-hidden />
-              {places} places · free, open data
-            </p>
+          <section className="[grid-area:intro] min-w-0">
             <h1
               className={cn(
-                "mt-2 sm:mt-3 font-serif text-[38px] leading-[1.02] sm:text-6xl xl:text-7xl text-ink-900",
+                "font-serif text-[40px] leading-[1.02] tracking-[-0.01em] sm:text-6xl xl:text-7xl text-ink-900",
                 "[@media(max-height:700px)]:text-[34px] [@media(max-height:700px)]:sm:text-5xl"
               )}
             >
               Find your Piltri.
             </h1>
             {/* 2026-11-22, owner: "To move we need sparks, love, passions...
-             *  and also facts". */}
-            <p className={cn("mt-3 sm:mt-4 max-w-xl text-[14.5px] sm:text-lg text-ink-700 leading-snug", "[@media(max-height:700px)]:mt-2 [@media(max-height:700px)]:sm:text-base")}>
-              Every move starts with a spark - a love, a passion, a dream of somewhere new. Piltri brings what makes it last:
-              the facts. Open data on every town on Earth, scored on safety, economy, environment and quality of life.
+             *  and also facts". Phones keep the promise short so the search
+             *  stays near the top. */}
+            <p className={cn("mt-3 sm:mt-5 max-w-xl text-[15px] sm:text-lg text-ink-700 leading-snug sm:leading-relaxed", "[@media(max-height:700px)]:mt-2 [@media(max-height:700px)]:sm:text-base")}>
+              <span className="hidden sm:inline">
+                Every move starts with a spark - a love, a passion, a dream of somewhere new. Piltri brings what makes it last: the facts.{" "}
+              </span>
+              Every town on Earth, scored on safety, economy, environment and quality of life.
             </p>
-            <div className={cn("mt-4 sm:mt-6 max-w-xl", "[@media(max-height:700px)]:mt-3")}>
-              <SearchBar autoFocus variant="block" placeholder="Search for a place you will call home…" />
+            <div className={cn("mt-5 sm:mt-8 max-w-xl", "[@media(max-height:700px)]:mt-3")}>
+              <SearchBar autoFocus variant="hero" placeholder="Where could home be?" />
+              <p className="mt-2.5 pl-1 text-[13px] text-ink-500">{places} towns and cities, free and open data.</p>
             </div>
           </section>
 
-          {/* The five ways in - all alike (2026-11-21, owner: no colour for
-           *  the quiz; each one simply opens its page). */}
-          <section aria-labelledby="ways-in" className="[grid-area:ways] min-h-0 flex flex-col lg:pt-1">
-            <h2 id="ways-in" className="text-[11px] font-medium uppercase tracking-[0.18em] text-ink-500">
-              Or start here
+          {/* The five ways in - quiet beside the search. */}
+          <section aria-labelledby="ways-in" className="[grid-area:ways] min-h-0 flex flex-col lg:pt-2">
+            <h2 id="ways-in" className="text-sm text-ink-500">
+              Or start with
             </h2>
             <ul className="mt-2 sm:mt-3 flex-1 min-h-0 grid grid-cols-2 grid-rows-3 gap-2 sm:gap-3 lg:flex-none lg:grid-rows-none">
               {WAYS_IN.map(({ href, title, text, Icon, wide }) => (
@@ -89,35 +85,26 @@ export default function ExploreLandingPage() {
                   <Link
                     href={href}
                     className={cn(
-                      // Phones: icon, name and arrow on a line, what it is
-                      // below when the screen is tall enough. Larger: the
-                      // icon and arrow on top, the name and what it is below.
-                      "group grid h-full grid-cols-[auto_minmax(0,1fr)_auto] content-center items-center gap-x-2.5 sm:grid-cols-[minmax(0,1fr)_auto] sm:content-start",
-                      "border-[1.5px] border-ink-900 bg-surface px-3 py-2.5 sm:p-4",
+                      "group flex h-full items-center gap-3 rounded-xl border border-ink-900/[0.08] bg-surface px-3 py-2.5 sm:items-start sm:p-4",
                       "[@media(max-height:700px)]:sm:p-3",
-                      "outline-none transition-[transform,box-shadow] duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[4px_4px_0_0_#1E1A16] focus-visible:shadow-[4px_4px_0_0_#1E1A16]"
+                      "outline-none transition-[border-color,box-shadow] duration-150",
+                      "hover:border-piltri-amber/40 hover:shadow-[0_8px_24px_-10px_rgba(150,96,15,0.3)] focus-visible:border-piltri-amber focus-visible:ring-2 focus-visible:ring-piltri-amber/30"
                     )}
                   >
-                    <Icon className="h-5 w-5 text-piltri-amber" />
-                    <span
-                      className={cn(
-                        "font-serif text-base leading-tight text-ink-900 sm:order-3 sm:col-span-2 sm:mt-3 sm:text-xl",
-                        "[@media(max-height:700px)]:sm:mt-2 [@media(max-height:700px)]:sm:text-lg"
-                      )}
-                    >
-                      {title}
+                    <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-piltri-amber-tint text-piltri-amber transition-colors group-hover:bg-piltri-amber group-hover:text-white">
+                      <Icon className="h-5 w-5" />
                     </span>
-                    <span aria-hidden className="text-lg leading-none text-ink-900 transition-transform group-hover:translate-x-0.5 sm:order-2 sm:justify-self-end">
-                      →
-                    </span>
-                    <span
-                      className={cn(
-                        "col-span-3 mt-1 text-xs leading-snug text-ink-500 sm:order-4 sm:col-span-2",
-                        // Phones: only with room for it; larger screens: unless short.
-                        "hidden [@media(min-height:760px)]:block sm:block [@media(max-height:600px)]:hidden"
-                      )}
-                    >
-                      {text}
+                    <span className="min-w-0">
+                      <span className="block text-[15px] font-medium leading-tight text-ink-900 sm:text-base">{title}</span>
+                      <span
+                        className={cn(
+                          "mt-0.5 block text-xs leading-snug text-ink-500 sm:text-[13px]",
+                          // Phones: only with room for it; larger screens: unless short.
+                          "hidden [@media(min-height:760px)]:block sm:block [@media(max-height:600px)]:hidden"
+                        )}
+                      >
+                        {text}
+                      </span>
                     </span>
                   </Link>
                 </li>
@@ -125,13 +112,14 @@ export default function ExploreLandingPage() {
             </ul>
           </section>
 
-          <p className="[grid-area:picks] flex flex-wrap items-center gap-x-1 gap-y-2 text-sm text-ink-500 lg:self-start">
-            <span className="mr-1">Today, let&apos;s try</span>
-            <DailyPicks
-              chipClassName="inline-block border border-ink-900/80 bg-surface px-2.5 py-0.5 text-[13px] text-ink-900 transition-colors hover:bg-ink-900 hover:text-white"
-              lastClassName="hidden sm:inline-block"
-            />
-          </p>
+          {/* Today's places: always one line - it scrolls sideways, fading
+           *  out at the edge, rather than wrap. */}
+          <div className="[grid-area:picks] min-w-0 flex items-center gap-3 lg:self-start">
+            <span className="flex-shrink-0 text-sm text-ink-500">Today, try</span>
+            <div className="no-scrollbar min-w-0 flex flex-nowrap gap-1.5 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,black_85%,transparent)]">
+              <DailyPicks chipClassName="flex-shrink-0 whitespace-nowrap rounded-full border border-ink-900/10 bg-surface px-3 py-1 text-[13px] text-ink-900 transition-colors hover:border-piltri-amber hover:text-piltri-amber-dark" />
+            </div>
+          </div>
         </div>
       </div>
 

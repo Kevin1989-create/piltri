@@ -966,7 +966,19 @@ export function MapView({
       center: [lng, lat],
       zoom,
       attributionControl: false,
+      // Lighter to draw (2026-11-28, owner: the map felt slow): at most two
+      // pixels per CSS pixel (phones are 3: over twice the work for no
+      // visible gain), quicker label fade-ins, and a flat map - no tilting
+      // or turning, which only ever happened by accident.
+      pixelRatio: Math.min(typeof window === "undefined" ? 1 : window.devicePixelRatio || 1, 2),
+      fadeDuration: 150,
+      dragRotate: false,
+      pitchWithRotate: false,
+      touchPitch: false,
+      maxPitch: 0,
     });
+    map.touchZoomRotate.disableRotation();
+    map.keyboard.disableRotation();
     labelsInEnglish(map);
 
     map.addControl(new CityZoomControl(() => [cardContextRef.current.lng, cardContextRef.current.lat]), "top-right");
@@ -1940,11 +1952,16 @@ export function MapView({
         if (!map.getBounds().contains([lng, lat])) return;
         const c = map.getCenter();
         const view = `${c.lng.toFixed(5)},${c.lat.toFixed(5)},${map.getZoom().toFixed(2)},${map.getCanvas().clientWidth}x${map.getCanvas().clientHeight}`;
-        if (view === takenOf) return;
+        // Once per place (2026-11-28: reading the map back after every pan
+        // stalled the next one); a tap on the country retakes it if needed.
+        if (view === takenOf || takenOf) return;
         takenOf = view;
-        snapshotCity().then((shot) => {
-          if (!cornerRef.current && shot) setCityShot(shot);
-        });
+        const take = () =>
+          snapshotCity().then((shot) => {
+            if (!cornerRef.current && shot) setCityShot(shot);
+          });
+        if ("requestIdleCallback" in window) window.requestIdleCallback(take, { timeout: 2000 });
+        else take();
       }, 400);
     };
     map.on("idle", onIdle);
