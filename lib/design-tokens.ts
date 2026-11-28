@@ -22,8 +22,8 @@ export const colors = {
 } as const;
 
 export const fonts = {
-  serif: "'Playfair Display', Georgia, serif",
-  sans: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif",
+  serif: "var(--font-serif), Georgia, serif",
+  sans: "var(--font-sans), -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
 } as const;
 
 /** Score band thresholds — 0-100 scale, drives colour coding across the app. */

@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Figtree, Fraunces } from "next/font/google";
 import "./globals.css";
 import { LaunchSplash, SPLASH_SCRIPT } from "@/components/ui/LaunchSplash";
 import { AccountSync } from "@/components/ui/AccountSync";
@@ -18,6 +19,14 @@ export const metadata: Metadata = {
   appleWebApp: { title: "Piltri", capable: true, statusBarStyle: "default" },
 };
 
+/** The type (2026-11-28, owner: "work on all fonts ... beautiful and
+ *  coherent"): Fraunces, a warm soft serif with optical sizes, for the
+ *  name, titles and figures that speak; Figtree, a clean friendly sans,
+ *  for everything you read and press. Served from the site itself (no
+ *  request to Google), each as a CSS variable the styles use. */
+const serif = Fraunces({ subsets: ["latin", "latin-ext"], axes: ["opsz", "SOFT"], variable: "--font-serif", display: "swap" });
+const sans = Figtree({ subsets: ["latin", "latin-ext"], variable: "--font-sans", display: "swap" });
+
 export const viewport: Viewport = {
   themeColor: "#FAF7F2",
 };
@@ -26,7 +35,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     // The launch splash's switch is set on <html> before React loads
     // (components/ui/LaunchSplash.tsx).
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning className={`${serif.variable} ${sans.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: SPLASH_SCRIPT }} />
       </head>

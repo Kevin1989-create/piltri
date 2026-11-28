@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -25,7 +24,7 @@
 @layer utilities {
   /* Split-colour wordmark: "Pil" in ink, "tri" in amber. Used by <Logo />. */
   .wordmark-split {
-    font-family: 'Playfair Display', Georgia, serif;
+    font-family: var(--font-serif), Georgia, serif;
   }
 
   /* "Google Maps" link inside a Mapbox popup (see MapView.tsx popupHtml) -
@@ -34,7 +33,7 @@
    *  as the place-name buttons in PinPanel (font-sans, text-piltri-amber,
    *  hover:underline) via a real CSS rule instead. */
   .piltri-popup-link {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
+    font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     font-size: 12px;
     color: #BA7517;
     text-decoration: none;
@@ -67,7 +66,7 @@
     background-color: #f1ece4;
   }
   .piltri-place-card {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
+    font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     min-width: 170px;
   }
   .piltri-place-card-head {
@@ -194,7 +193,7 @@ html[data-splash="out"] .piltri-splash-mark {
 .piltri-splash-mark {
   display: flex;
   margin: 0;
-  font-family: "Playfair Display", Georgia, serif;
+  font-family: var(--font-serif), Georgia, serif;
   font-weight: 400;
   font-size: clamp(3.25rem, 15vw, 4.75rem);
   line-height: 1;
@@ -242,7 +241,7 @@ html[data-splash="out"] .piltri-splash-mark {
 }
 .piltri-splash-tag {
   margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+  font-family: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 11px;
   font-weight: 500;
   text-transform: uppercase;

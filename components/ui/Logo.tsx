@@ -34,7 +34,7 @@ function Tracked({ text, className }: { text: string; className?: string }) {
 
 /**
  * Piltri wordmark. Split colour: "Pil" in ink-900, "tri" in brand amber.
- * Playfair Display, centred, colour split sits at the wordmark midpoint.
+ * Fraunces (Playfair Display before 2026-11-28), centred, colour split sits at the wordmark midpoint.
  *
  * Navigation: a bare native <a href>, no onClick / JS.
  *

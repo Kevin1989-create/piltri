@@ -45,7 +45,7 @@ export default function ExploreLandingPage() {
       >
         <div
           className={cn(
-            "flex-1 min-h-0 grid gap-5 sm:gap-7 grid-rows-[auto_minmax(0,1fr)_auto] [grid-template-areas:'intro'_'ways'_'picks']",
+            "flex-1 min-h-0 grid gap-5 sm:gap-7 grid-rows-[auto_auto_minmax(0,1fr)] [grid-template-areas:'intro'_'ways'_'picks']",
             "lg:flex-none lg:grid-rows-[auto_1fr] lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:[grid-template-areas:'intro_ways'_'picks_ways'] lg:gap-x-16 lg:gap-y-5",
             "[@media(max-height:700px)]:gap-3"
           )}
@@ -75,32 +75,32 @@ export default function ExploreLandingPage() {
           </section>
 
           {/* The five ways in - quiet beside the search. */}
-          <section aria-labelledby="ways-in" className="[grid-area:ways] min-h-0 flex flex-col lg:pt-2">
+          <section aria-labelledby="ways-in" className="[grid-area:ways] lg:pt-2">
             <h2 id="ways-in" className="text-sm text-ink-500">
               Or start with
             </h2>
-            <ul className="mt-2 sm:mt-3 flex-1 min-h-0 grid grid-cols-2 grid-rows-3 gap-2 sm:gap-3 lg:flex-none lg:grid-rows-none">
+            <ul className="mt-2 sm:mt-3 grid grid-cols-2 gap-2 sm:gap-3">
               {WAYS_IN.map(({ href, title, text, Icon, wide }) => (
-                <li key={href} className={cn("min-h-0", wide && "col-span-2")}>
+                <li key={href} className={cn(wide && "col-span-2")}>
                   <Link
                     href={href}
                     className={cn(
-                      "group flex h-full items-center gap-3 rounded-xl border border-ink-900/[0.08] bg-surface px-3 py-2.5 sm:items-start sm:p-4",
+                      "group flex h-full items-center gap-2.5 rounded-xl border border-ink-900/[0.08] bg-surface px-2.5 py-2 sm:gap-3 sm:items-start sm:p-4",
                       "[@media(max-height:700px)]:sm:p-3",
                       "outline-none transition-[border-color,box-shadow] duration-150",
                       "hover:border-piltri-amber/40 hover:shadow-[0_8px_24px_-10px_rgba(150,96,15,0.3)] focus-visible:border-piltri-amber focus-visible:ring-2 focus-visible:ring-piltri-amber/30"
                     )}
                   >
-                    <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-piltri-amber-tint text-piltri-amber transition-colors group-hover:bg-piltri-amber group-hover:text-white">
-                      <Icon className="h-5 w-5" />
+                    <span className="flex h-8 w-8 sm:h-9 sm:w-9 flex-shrink-0 items-center justify-center rounded-lg bg-piltri-amber-tint text-piltri-amber transition-colors group-hover:bg-piltri-amber group-hover:text-white">
+                      <Icon className="h-[18px] w-[18px] sm:h-5 sm:w-5" />
                     </span>
                     <span className="min-w-0">
                       <span className="block text-[15px] font-medium leading-tight text-ink-900 sm:text-base">{title}</span>
                       <span
                         className={cn(
                           "mt-0.5 block text-xs leading-snug text-ink-500 sm:text-[13px]",
-                          // Phones: only with room for it; larger screens: unless short.
-                          "hidden [@media(min-height:760px)]:block sm:block [@media(max-height:600px)]:hidden"
+                          // With room for it (phones under 660px tall: the name alone, to fit one screen).
+                          "hidden [@media(min-height:660px)]:block [@media(max-height:600px)]:sm:hidden"
                         )}
                       >
                         {text}
@@ -114,7 +114,7 @@ export default function ExploreLandingPage() {
 
           {/* Today's places: always one line - it scrolls sideways, fading
            *  out at the edge, rather than wrap. */}
-          <div className="[grid-area:picks] min-w-0 flex items-center gap-3 lg:self-start">
+          <div className="[grid-area:picks] min-w-0 flex items-center gap-3 self-end lg:self-start">
             <span className="flex-shrink-0 text-sm text-ink-500">Today, try</span>
             <div className="no-scrollbar min-w-0 flex flex-nowrap gap-1.5 overflow-x-auto pr-6 [mask-image:linear-gradient(to_right,black_85%,transparent)]">
               <DailyPicks chipClassName="flex-shrink-0 whitespace-nowrap rounded-full border border-ink-900/10 bg-surface px-3 py-1 text-[13px] text-ink-900 transition-colors hover:border-piltri-amber hover:text-piltri-amber-dark" />
