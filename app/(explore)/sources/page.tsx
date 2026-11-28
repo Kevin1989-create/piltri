@@ -150,6 +150,10 @@ export default function SourcesPage() {
                   country figure is never passed off as a local one, and missing figures aren&apos;t estimated.
                 </li>
                 <li>
+                  <span className="font-medium text-ink-900">The place counts twice.</span> In each part of the Piltri
+                  score, the place&apos;s own figures - its town, area or region - count twice as much as its country&apos;s.
+                </li>
+                <li>
                   <span className="font-medium text-ink-900">Local means within 5 km.</span> Restaurants, parks, density,
                   schools and the other local figures cover 5 km around the town centre.
                 </li>

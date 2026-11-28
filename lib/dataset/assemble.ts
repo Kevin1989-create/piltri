@@ -210,9 +210,18 @@ function everydayServices(inside: CityExploreData["liveability"]["inside"]): num
  *  adds armed conflict nearby to the country's figures, Quality of Life
  *  healthcare access, everyday services and an airport within reach;
  *  Environment nature within reach and its river basin's water
- *  (2026-11-07). Economy stays national until phase
- *  2's local household income. */
-function sectionInputs(data: CityExploreData, gniPerCapitaUsd: number | null): Record<SectionKey, (number | null)[]> {
+ *  (2026-11-07).
+ *
+ *  Each section's inputs are split into the country's figures and the
+ *  place's own (its town, area or region - the closest there is): the
+ *  place's count twice as much (2026-11-28, owner: "a heavier weight on
+ *  city scores rather than country ones ... twice more"), see sectionScore. */
+interface SectionParts {
+  country: (number | null)[];
+  local: (number | null)[];
+}
+
+function sectionInputs(data: CityExploreData, gniPerCapitaUsd: number | null): Record<SectionKey, SectionParts> {
   const e = data.economy;
   const s = data.safetyStability;
   const c = data.climate;
@@ -222,36 +231,51 @@ function sectionInputs(data: CityExploreData, gniPerCapitaUsd: number | null): R
   const orNull = (v: number | null, f: (n: number) => number) => (v == null ? null : f(v));
 
   return {
-    economy: [
+    economy: {
+      country: [
       orNull(e.economicGrowth5yrGdpPct, (v) => normalise(v, RANGES.gdpGrowth.min, RANGES.gdpGrowth.max)),
       orNull(e.unemploymentRatePct, (v) => normalise(v, RANGES.unemployment.min, RANGES.unemployment.max, true)),
       orNull(e.inflationPct ?? null, (v) => normalise(Math.abs(v - RANGES.inflation.ideal), 0, RANGES.inflation.range, true)),
       orNull(gniPerCapitaUsd, (v) => normalise(v, RANGES.salary.min, RANGES.salary.max)),
       orNull(e.costOfLivingIndex, (v) => 100 - v),
       e.purchasingPowerIndex,
-      // The local and tax figures count only where they exist (2026-11-21):
-      // often missing (top personal tax: OECD members only), they must not
-      // push a place below hasEnoughFigures' half.
+      // The tax figures count only where they exist (2026-11-21): often
+      // missing (top personal tax: OECD members only), they must not push a
+      // place below hasEnoughFigures' half. So do the local ones.
       ...[
+        orNull(e.corporateTaxPct ?? null, (v) => normalise(v, RANGES.corporateTax.min, RANGES.corporateTax.max, true)),
+        orNull(e.personalTopTaxPct ?? null, (v) => normalise(v, RANGES.personalTax.min, RANGES.personalTax.max, true)),
+      ].filter((v) => v != null),
+      ],
+      local: [
         orNull(e.regionGrowthPctYr ?? null, (v) => normalise(v, RANGES.regionGrowth.min, RANGES.regionGrowth.max)),
         orNull(e.regionGdpVsNationalPct ?? null, (v) => normalise(v, RANGES.regionWealth.min, RANGES.regionWealth.max)),
         // Unemployment against the country's (as crime), income as % of it (as regional wealth).
         orNull(e.unemploymentPct != null && e.unemploymentNationalPct ? (e.unemploymentPct / e.unemploymentNationalPct) * 100 : null, (v) => normalise(v, CRIME_VS_NATIONAL.min, CRIME_VS_NATIONAL.max, true)),
         orNull(e.incomeVsNationalPct ?? null, (v) => normalise(v, RANGES.regionWealth.min, RANGES.regionWealth.max)),
         orNull(e.businessesPer1k ?? null, (v) => logScore(v, AMENITY_RATIOS.businesses.cap)),
-        orNull(e.corporateTaxPct ?? null, (v) => normalise(v, RANGES.corporateTax.min, RANGES.corporateTax.max, true)),
-        orNull(e.personalTopTaxPct ?? null, (v) => normalise(v, RANGES.personalTax.min, RANGES.personalTax.max, true)),
       ].filter((v) => v != null),
-    ],
-    safetyStability: [
+    },
+    safetyStability: {
+      country: [
       s.politicalStabilityScore,
       s.ruleOfLawScore,
       orNull(s.homicideRatePer100k, (v) => normalise(v, RANGES.homicideRate.min, RANGES.homicideRate.max, true)),
+      // Armed conflict nearby is local, but its absence says little about a
+      // town's safety (scores 100 almost everywhere): doubled, it lifted
+      // whole countries (2026-11-28 test: Libya, Venezuela +20). Counted
+      // with the country's figures.
       orNull(s.conflictEvents5yr ?? null, conflictScore),
+      ],
+      local: [
       // Only where the town has its own figures (as the economy's newer inputs).
       ...[crimeScore(s.crimeRates ?? null, s.crimeNationalRates ?? null)].filter((v) => v != null),
-    ],
-    climate: [
+      ],
+    },
+    // All the place's own.
+    climate: {
+      country: [],
+      local: [
       orNull(c.avgAnnualTemperatureC, (v) => normalise(Math.abs(v - 20), RANGES.temperatureDistanceFrom20C.min, RANGES.temperatureDistanceFrom20C.max, true)),
       orNull(c.avgAnnualRainfallMm, (v) => normalise(Math.abs(v - 1000), RANGES.rainfallDistanceFromIdeal.min, RANGES.rainfallDistanceFromIdeal.max, true)),
       orNull(c.avgAnnualSunshineHrs, (v) => normalise(v, RANGES.sunshineHrs.min, RANGES.sunshineHrs.max)),
@@ -259,21 +283,39 @@ function sectionInputs(data: CityExploreData, gniPerCapitaUsd: number | null): R
       orNull(c.avgAnnualPm25, (v) => normalise(v, RANGES.pm25.min, RANGES.pm25.max, true)),
       natureNearby(l.inside),
       waterScore(c.waterStressPct ?? null, c.groundwaterTrendCmYr ?? null),
-    ],
-    liveability: [
+      ],
+    },
+    liveability: {
+      local: [
       orNull(l.restaurantsBarsPer1k, (v) => logScore(v, AMENITY_RATIOS.restaurantsBars.cap)),
       orNull(l.parksPer10k, (v) => logScore(v, AMENITY_RATIOS.parks.cap)),
       orNull(l.culturalVenuesPer10k, (v) => logScore(v, AMENITY_RATIOS.cultural.cap)),
       orNull(l.familyActivitiesPer10k, (v) => logScore(v, AMENITY_RATIOS.family.cap)),
+      healthcareAccess(l.inside?.hospital),
+      everydayServices(l.inside),
+      nearnessScore("intlAirport", l.inside?.intlAirport),
+      ],
+      country: [
       l.healthcareQualityScore,
       // Countries that don't sit PISA get ~the OECD average, so not
       // participating neither rewards nor penalises them.
       normalise(pisaAverage ?? 470, RANGES.pisaScore.min, RANGES.pisaScore.max),
-      healthcareAccess(l.inside?.hospital),
-      everydayServices(l.inside),
-      nearnessScore("intlAirport", l.inside?.intlAirport),
-    ],
+      ],
+    },
   };
+}
+
+/** How much more the place's own figures count than the country's. */
+export const LOCAL_WEIGHT = 2;
+
+/** A section's score: the country's figures' average and the place's
+ *  own, the place's counting LOCAL_WEIGHT times as much - or whichever of
+ *  the two exists. */
+function sectionScore({ country, local }: SectionParts): number {
+  const known = (values: (number | null)[]) => values.some((v) => v != null && !Number.isNaN(v));
+  if (!known(local)) return averageScores(country);
+  if (!known(country)) return averageScores(local);
+  return (averageScores(country) + LOCAL_WEIGHT * averageScores(local)) / (1 + LOCAL_WEIGHT);
 }
 
 const SECTION_KEYS: SectionKey[] = ["economy", "safetyStability", "climate", "liveability"];
@@ -293,8 +335,8 @@ export function hasEnoughFigures(values: (number | null)[]): boolean {
  *  pages show as "No data". */
 function scoreSections(data: CityExploreData, gniPerCapitaUsd: number | null): { scores: SectionScores; withoutData: SectionKey[] } {
   const inputs = sectionInputs(data, gniPerCapitaUsd);
-  const withoutData = SECTION_KEYS.filter((key) => !hasEnoughFigures(inputs[key]));
-  const score = (key: SectionKey) => (withoutData.includes(key) ? 50 : averageScores(inputs[key]));
+  const withoutData = SECTION_KEYS.filter((key) => !hasEnoughFigures([...inputs[key].country, ...inputs[key].local]));
+  const score = (key: SectionKey) => (withoutData.includes(key) ? 50 : sectionScore(inputs[key]));
   return {
     scores: {
       economy: score("economy"),
