@@ -216,12 +216,17 @@ export const CITY_FIELDS = [
   "povertyNationalPct",
   "povertyYear",
   "povertyArea",
+  // New businesses a year per 1,000 residents (2026-11-29), beside the country's.
+  "newBusinessesPer1k",
+  "newBusinessesNationalPer1k",
+  "newBusinessesYear",
+  "newBusinessesArea",
 ] as const;
 
 /** Whose local economy figures (a town's economySource), and the currency of its income. */
 export const ECONOMY_SOURCES: Record<
   string,
-  { text: string; currency: string; area: string; unemploymentDefinition?: string; incomeLabel?: string; incomeDefinition?: string; noUnemployment?: boolean; povertyDefinition?: string; povertyLabel?: string }
+  { text: string; currency: string; area: string; unemploymentDefinition?: string; incomeLabel?: string; incomeDefinition?: string; noUnemployment?: boolean; povertyDefinition?: string; povertyLabel?: string; newBusinessesDefinition?: string }
 > = {
   US: {
     text: "Bureau of Labor Statistics, Local Area Unemployment Statistics (annual average); Census Bureau, American Community Survey 5-year estimates, median household income (public domain)",
@@ -263,12 +268,13 @@ export const ECONOMY_SOURCES: Record<
     povertyDefinition: "Residents receiving social assistance (bijstand, the Participation Act's minimum income), per 100 residents - the municipality's, from CBS' district key figures of that year.",
   },
   FR: {
-    text: "INSEE: census 2023 (labour force) and Filosofi 2023 (standard of living), by commune (Licence Ouverte)",
+    text: "INSEE: census 2023 (labour force), Filosofi 2023 (standard of living) and business creations 2025, by commune (Licence Ouverte)",
     currency: "EUR",
     area: "France",
     unemploymentDefinition: "Residents aged 15-64 who say they are out of work and looking for a job, as a share of those working or looking (census; higher than the official ILO rate, ~7.5% in France).",
     incomeLabel: "Median standard of living",
     povertyDefinition: "Residents whose standard of living is below 60% of mainland France's median (Filosofi 2023), beside mainland France's share.",
+    newBusinessesDefinition: "Businesses created in the commune in a year - every new company, sole trader and micro-entrepreneur (INSEE, SIDE) - per 1,000 residents.",
     incomeDefinition: "The disposable income in the middle, after taxes and benefits, per consumption unit (the first adult counts 1, other people 14+ 0.5, children 0.3): half the residents have more, half less. Compared with mainland France's.",
   },
 };
@@ -440,6 +446,10 @@ export interface CityRecord {
   povertyNationalPct?: number | null;
   povertyYear?: string | null;
   povertyArea?: string | null;
+  newBusinessesPer1k?: number | null;
+  newBusinessesNationalPer1k?: number | null;
+  newBusinessesYear?: string | null;
+  newBusinessesArea?: string | null;
 }
 
 /** What a city page's Yes and distance figures can show on its map, in

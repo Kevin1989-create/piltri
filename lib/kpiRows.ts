@@ -161,6 +161,7 @@ const SCALES = {
   score: { kind: "score" },
   regionGrowth: { kind: "higher", ...RANGES.regionGrowth },
   regionWealth: { kind: "higher", ...RANGES.regionWealth },
+  newBusinesses: { kind: "higher", ...RANGES.newBusinesses },
   crimeVsNational: { kind: "lower", ...CRIME_VS_NATIONAL },
   corporateTax: { kind: "lower", ...RANGES.corporateTax },
   personalTax: { kind: "lower", ...RANGES.personalTax },
@@ -336,6 +337,23 @@ function localEconomyRows(e: CityExploreData["economy"], countryCode: string): K
       const ratio = (e.povertyPct / e.povertyNationalPct) * 100;
       const row = scored(label, ratio, `${num(e.povertyPct, 1)}%`, "city", SCALES.crimeVsNational, (n) => `${num(n)}% of the national rate`, pAbout, `(${num(e.povertyPct / e.povertyNationalPct, 1)}× national)`);
       rows.push(e.povertyArea ? { ...row, note: `For ${e.povertyArea}` } : row);
+    }
+  }
+  // New businesses (2026-11-29), for the countries with local figures.
+  if (src.newBusinessesDefinition) {
+    const bAbout = {
+      definition:
+        src.newBusinessesDefinition +
+        (e.newBusinessesYear ? ` ${e.newBusinessesYear}.` : "") +
+        (e.newBusinessesNationalPer1k != null ? ` ${src.area}: ${num(e.newBusinessesNationalPer1k, 1)} per 1,000.` : "") +
+        (e.newBusinessesArea ? ` The town has no figure of its own: this is ${e.newBusinessesArea}'s.` : ""),
+      source: src.text,
+    };
+    if (e.newBusinessesPer1k == null || !e.newBusinessesNationalPer1k) rows.push(missing("New businesses", "city", bAbout));
+    else {
+      const ratio = (e.newBusinessesPer1k / e.newBusinessesNationalPer1k) * 100;
+      const row = scored("New businesses", ratio, `${num(e.newBusinessesPer1k, 1)} per 1,000`, "city", SCALES.newBusinesses, (n) => `${num(n)}% of the national rate`, bAbout, `(${num(e.newBusinessesPer1k / e.newBusinessesNationalPer1k, 1)}× national)`);
+      rows.push(e.newBusinessesArea ? { ...row, note: `For ${e.newBusinessesArea}` } : row);
     }
   }
   return rows;

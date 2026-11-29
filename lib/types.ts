@@ -119,6 +119,11 @@ export interface EconomyFields {
   povertyNationalPct?: number | null;
   povertyYear?: string | null;
   povertyArea?: string | null;
+  /** New businesses a year per 1,000 residents (2026-11-29), beside the country's. */
+  newBusinessesPer1k?: number | null;
+  newBusinessesNationalPer1k?: number | null;
+  newBusinessesYear?: string | null;
+  newBusinessesArea?: string | null;
   /** Real GDP growth of the region, % a year (OECD) - absent before 2026-11-20. */
   regionGrowthPctYr?: number | null;
   regionGrowthFromYear?: number | null;

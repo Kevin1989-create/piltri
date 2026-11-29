@@ -34,6 +34,9 @@ export const RANGES = {
   // to 35%, red above 45%.
   regionGrowth: { min: -1, max: 4 },
   regionWealth: { min: 50, max: 150 },
+  // New businesses against the country's rate (2026-11-29): green from
+  // 140% of it, red below 90%.
+  newBusinesses: { min: 40, max: 190 },
   corporateTax: { min: 12, max: 36 },
   personalTax: { min: 25, max: 55 },
 };
@@ -256,6 +259,8 @@ function sectionInputs(data: CityExploreData, gniPerCapitaUsd: number | null): R
         // Poverty against the country's, as unemployment.
         orNull(e.povertyPct != null && e.povertyNationalPct ? (e.povertyPct / e.povertyNationalPct) * 100 : null, (v) => normalise(v, CRIME_VS_NATIONAL.min, CRIME_VS_NATIONAL.max, true)),
         orNull(e.businessesPer1k ?? null, (v) => logScore(v, AMENITY_RATIOS.businesses.cap)),
+        // New businesses against the country's rate (2026-11-29).
+        orNull(e.newBusinessesPer1k != null && e.newBusinessesNationalPer1k ? (e.newBusinessesPer1k / e.newBusinessesNationalPer1k) * 100 : null, (v) => normalise(v, RANGES.newBusinesses.min, RANGES.newBusinesses.max)),
       ].filter((v) => v != null),
     },
     safetyStability: {
@@ -399,6 +404,10 @@ export function assembleCityExploreData(
       povertyNationalPct: city.povertyNationalPct ?? null,
       povertyYear: city.povertyYear ?? null,
       povertyArea: city.povertyArea ?? null,
+      newBusinessesPer1k: city.newBusinessesPer1k ?? null,
+      newBusinessesNationalPer1k: city.newBusinessesNationalPer1k ?? null,
+      newBusinessesYear: city.newBusinessesYear ?? null,
+      newBusinessesArea: city.newBusinessesArea ?? null,
       regionGdpVsNationalPct: city.regionGdpVsNationalPct ?? null,
       regionGrowthPctYr: city.regionGrowthPctYr,
       regionGrowthFromYear: city.regionGrowthFromYear,

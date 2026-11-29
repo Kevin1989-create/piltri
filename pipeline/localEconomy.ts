@@ -16,6 +16,8 @@ import { cached, downloadOnce, fetchWithRetry, log, pointsKey, unzipOnce, WORK_D
  *
  *   - Unemployment rate, %, beside the country's.
  *   - Median household income, beside the country's (% of it).
+ *   - New businesses a year per 1,000 residents, beside the country's
+ *     (2026-11-29): where people start things.
  */
 
 export interface LocalEconomy {
@@ -33,6 +35,11 @@ export interface LocalEconomy {
   povertyNationalPct?: number | null;
   povertyYear?: string | null;
   povertyArea?: string | null;
+  /** Businesses created in a year per 1,000 residents, beside the country's. */
+  newBusinessesPer1k?: number | null;
+  newBusinessesNationalPer1k?: number | null;
+  newBusinessesYear?: string | null;
+  newBusinessesArea?: string | null;
   /** Whose figures (lib/dataset/schema.ts ECONOMY_SOURCES). */
   source: string | null;
 }
@@ -308,6 +315,64 @@ async function loadFrance() {
   });
 }
 
+/**
+ * New businesses: INSEE's business creations (SIDE, every new legal unit -
+ * sole traders and micro-entrepreneurs included) of the latest year, by
+ * commune, over its municipal population (populations de référence), from
+ * Melodi's API (Licence Ouverte). Communes under 500 residents: no figure (a
+ * handful a year swings it). France's: all communes together.
+ */
+const MELODI_DATA = "https://api.insee.fr/melodi/data";
+const FR_CREATIONS_YEAR = 2025;
+const FR_POPULATION_YEAR = 2023;
+
+/** Every observation of a Melodi query, page by page. */
+async function melodiAll(dataset: string, query: string): Promise<{ geo: string; value: number }[]> {
+  const out: { geo: string; value: number }[] = [];
+  for (let page = 1; ; page++) {
+    const res = await fetchWithRetry(`${MELODI_DATA}/${dataset}?${query}&maxResult=10000&page=${page}`);
+    const json = (await res.json()) as { observations?: { dimensions: { GEO: string }; measures: { OBS_VALUE_NIVEAU?: { value: number } } }[] };
+    const rows = json.observations ?? [];
+    for (const o of rows) if (o.measures.OBS_VALUE_NIVEAU?.value != null) out.push({ geo: o.dimensions.GEO, value: o.measures.OBS_VALUE_NIVEAU.value });
+    if (rows.length < 10000) return out;
+  }
+}
+
+async function loadFranceCreations() {
+  return cached(`economy-fr-creations-${FR_CREATIONS_YEAR}`, async () => {
+    // "2026-COM-69123" -> "69123", for communes and Paris/Lyon/Marseille's arrondissements.
+    const code = (geo: string) => (/-(COM|ARM)-/.test(geo) ? geo.split("-").pop()! : null);
+    const created: Record<string, number> = {};
+    const arrondissements = new Set<string>();
+    for (const { geo, value } of await melodiAll("DS_SIDE_CREA_COM", `TIME_PERIOD=${FR_CREATIONS_YEAR}&ACTIVITY=_T&LEGAL_FORM=_T&SIDE_MEASURE=BURE`)) {
+      const c = code(geo);
+      if (c) created[c] = value;
+      if (c && geo.includes("-ARM-")) arrondissements.add(c);
+    }
+    const residents: Record<string, number> = {};
+    for (const { geo, value } of await melodiAll("DS_POPULATIONS_REFERENCE", `TIME_PERIOD=${FR_POPULATION_YEAR}&POPREF_MEASURE=PMUN`)) {
+      const c = code(geo);
+      if (c) residents[c] = value;
+    }
+    const per1k: Record<string, number> = {};
+    let allCreated = 0;
+    let allResidents = 0;
+    for (const [c, n] of Object.entries(created)) {
+      const people = residents[c];
+      if (!people) continue;
+      // Communes only in the national sum (arrondissements are inside theirs).
+      if (!arrondissements.has(c)) {
+        allCreated += n;
+        allResidents += people;
+      }
+      if (people >= 500) per1k[c] = Math.round((n / people) * 10000) / 10;
+    }
+    const national = allResidents ? Math.round((allCreated / allResidents) * 10000) / 10 : null;
+    log("economy", `France: new businesses for ${Object.keys(per1k).length} communes, ${national} per 1,000 nationally`);
+    return { per1k, national, year: String(FR_CREATIONS_YEAR) };
+  });
+}
+
 // ---- Netherlands ------------------------------------------------------------
 
 /**
@@ -511,7 +576,7 @@ export async function sampleLocalEconomy(
   /** The place's outline (its border, or its built-up area), if any. */
   outlineOf: (i: number) => EncodedBoundary | null
 ): Promise<LocalEconomy[]> {
-  return cached(`local-economy-v15-${pointsKey(places)}`, async () => {
+  return cached(`local-economy-v16-${pointsKey(places)}`, async () => {
     const usAdmin = new Map<number, { state: string; county: string }>();
     const countyNames = new Map<string, string>();
     // British places' council area (GeoNames' second level: Scotland's
@@ -545,6 +610,7 @@ export async function sampleLocalEconomy(
       for (const [state, list] of Object.entries(us.places)) if (list[0]) stateFips.set(state, list[0].geoid.slice(0, 2));
     }
     const fr = places.some((p) => FR_PLACES.has(p.countryCode)) ? await loadFrance() : null;
+    const frCreations = fr ? await loadFranceCreations() : null;
     const nl = places.some((p) => p.countryCode === "NL") ? await loadNetherlands() : null;
     const es = places.some((p) => p.countryCode === "ES") ? await loadSpain() : null;
     const ca = places.some((p) => p.countryCode === "CA") ? await loadCanada() : null;
@@ -705,7 +771,8 @@ export async function sampleLocalEconomy(
         const rate = fr.unemployment[code];
         const income = fr.income[code];
         const poverty = fr.poverty[code];
-        if (rate == null && income == null) return EMPTY;
+        const creations = frCreations?.per1k[code];
+        if (rate == null && income == null && creations == null) return EMPTY;
         own++;
         return {
           unemploymentPct: rate ?? null,
@@ -720,6 +787,10 @@ export async function sampleLocalEconomy(
           povertyNationalPct: poverty == null ? null : fr.poverty.national ?? null,
           povertyYear: poverty == null ? null : fr.year,
           povertyArea: null,
+          newBusinessesPer1k: creations ?? null,
+          newBusinessesNationalPer1k: creations == null ? null : frCreations?.national ?? null,
+          newBusinessesYear: creations == null ? null : frCreations?.year ?? null,
+          newBusinessesArea: null,
           source: "FR",
         };
       }
@@ -798,6 +869,8 @@ export async function sampleLocalEconomy(
         ...city,
         unemploymentArea: city.unemploymentPct == null ? null : places[best].cityName,
         incomeArea: city.incomeMedian == null ? null : places[best].cityName,
+        povertyArea: city.povertyPct == null ? null : places[best].cityName,
+        newBusinessesArea: city.newBusinessesPer1k == null ? null : places[best].cityName,
       };
       contained++;
     });
@@ -806,4 +879,4 @@ export async function sampleLocalEconomy(
   });
 }
 
-export const LOCAL_ECONOMY_SOURCE = "US: Bureau of Labor Statistics, Local Area Unemployment Statistics; Census Bureau, American Community Survey 5-year estimates (public domain). Great Britain: ONS claimant count and Annual Survey of Hours and Earnings, via Nomis (Open Government Licence). France: INSEE census 2023 and Filosofi 2023 (Licence Ouverte). Netherlands: CBS regional labour force and district key figures (CC BY 4.0). Spain: INE Atlas de distribución de renta de los hogares. Canada: Statistics Canada, 2021 census (Open Government Licence - Canada)";
+export const LOCAL_ECONOMY_SOURCE = "US: Bureau of Labor Statistics, Local Area Unemployment Statistics; Census Bureau, American Community Survey 5-year estimates (public domain). Great Britain: ONS claimant count and Annual Survey of Hours and Earnings, via Nomis (Open Government Licence). France: INSEE census 2023, Filosofi 2023 and business creations (SIDE) 2025 (Licence Ouverte). Netherlands: CBS regional labour force and district key figures (CC BY 4.0). Spain: INE Atlas de distribución de renta de los hogares. Canada: Statistics Canada, 2021 census (Open Government Licence - Canada)";
