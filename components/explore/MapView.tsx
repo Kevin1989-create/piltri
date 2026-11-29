@@ -374,7 +374,7 @@ const SPOT_ZOOM = 13;
 const TAP_SPOT_ZOOM = 16;
 /** Waiting for a spot's tap: in this close at least, to see the streets
  *  being tapped (2026-11-29, owner: "we don't know where we click"). */
-const PLACING_ZOOM = 14;
+const PLACING_ZOOM = 15;
 const SPOT_COLOR = "#BA7517";
 const SECOND_SPOT_COLOR = "#3B6E8F";
 
