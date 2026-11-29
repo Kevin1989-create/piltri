@@ -369,6 +369,9 @@ const SPOT_NAME_MIN_ZOOM = 13;
  *  view within ~4 km (2026-11-11 to 16, owner: 16, 14.5, then 13.5 were
  *  "too close"). */
 const SPOT_ZOOM = 13;
+/** A spot dropped with a tap: in closer, to its streets (2026-11-29,
+ *  owner: "zoom in the map"). */
+const TAP_SPOT_ZOOM = 15;
 const SPOT_COLOR = "#BA7517";
 const SECOND_SPOT_COLOR = "#3B6E8F";
 
@@ -2114,8 +2117,8 @@ export function MapView({
    *  spots reopened: one framing for all (2026-11-16, owner: "align both
    *  behaviours"): the spot in the middle of the room its card leaves, at
    *  SPOT_ZOOM - or closer, for a tap made closer in (`keepCloser`). */
-  const frameSpot = (map: maplibregl.Map, spot: { lat: number; lng: number }, keepCloser = false) => {
-    const zoom = keepCloser ? Math.max(map.getZoom(), SPOT_ZOOM) : SPOT_ZOOM;
+  const frameSpot = (map: maplibregl.Map, spot: { lat: number; lng: number }, keepCloser = false, minZoom = SPOT_ZOOM) => {
+    const zoom = keepCloser ? Math.max(map.getZoom(), minZoom) : minZoom;
     const at = new maplibregl.LngLatBounds([spot.lng, spot.lat], [spot.lng, spot.lat]);
     settlePadding(map);
     map.fitBounds(at, { padding: spotPadding(map), maxZoom: zoom, ...cameraMotion() });
@@ -2259,8 +2262,9 @@ export function MapView({
       return;
     }
     if (selfFramed) return;
-    // A tap: framed like an address (2026-11-16, owner), once its card is in.
-    const frame = requestAnimationFrame(() => frameSpot(map, spotA, true));
+    // A tap: framed like an address (2026-11-16, owner), once its card is
+    // in - closer, at its streets (2026-11-29, owner).
+    const frame = requestAnimationFrame(() => frameSpot(map, spotA, true, TAP_SPOT_ZOOM));
     return () => cancelAnimationFrame(frame);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spotA]);
@@ -2786,10 +2790,13 @@ export function MapView({
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Street View of your spot, in Google"
-              title="Street View of your spot (opens Google)"
               style={{ top: streetTop, right: streetRight }}
-              className={cn("absolute z-10 flex h-[29px] w-[29px] items-center justify-center rounded bg-white text-ink-900 shadow-[0_0_0_2px_rgba(0,0,0,0.1)] hover:bg-surface-muted", BUTTON_GLIDE)}
+              className={cn("group absolute z-10 flex h-[29px] w-[29px] items-center justify-center rounded bg-white text-ink-900 shadow-[0_0_0_2px_rgba(0,0,0,0.1)] hover:bg-surface-muted", BUTTON_GLIDE)}
             >
+              {/* Its name on hover, at once (2026-11-29, owner). */}
+              <span className="pointer-events-none absolute right-full top-1/2 mr-2 hidden -translate-y-1/2 whitespace-nowrap rounded-md bg-ink-900/85 px-2 py-1 text-[11px] font-medium text-white group-hover:block group-focus-visible:block">
+                Street View (Google)
+              </span>
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 <circle cx="12" cy="5" r="2.2" />
                 <path d="M9 21v-6H7.5v-4.5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2V15H15v6" />
