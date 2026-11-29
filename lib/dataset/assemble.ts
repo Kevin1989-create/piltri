@@ -50,9 +50,9 @@ export const AMENITY_RATIOS = {
   parks: { per: 10000, cap: 6 },
   cultural: { per: 10000, cap: 5 },
   family: { per: 10000, cap: 1.5 },
-  // Provisional (2026-11-21): restaurants are about a fifth of all listed
-  // businesses, so ~5x their cap - recalibrate on the first dataset.
-  businesses: { per: 1000, cap: 35 },
+  // The 95th percentile of the 2026-11-21 dataset (59.1; median 13.2),
+  // as the others (recalibrated 2026-11-29 from a provisional 35).
+  businesses: { per: 1000, cap: 60 },
 };
 
 /** Small islands the population grid undercounts are treated as having at
