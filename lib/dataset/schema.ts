@@ -226,13 +226,15 @@ export const CITY_FIELDS = [
 /** Whose local economy figures (a town's economySource), and the currency of its income. */
 export const ECONOMY_SOURCES: Record<
   string,
-  { text: string; currency: string; area: string; unemploymentDefinition?: string; incomeLabel?: string; incomeDefinition?: string; noUnemployment?: boolean; povertyDefinition?: string; povertyLabel?: string; newBusinessesDefinition?: string }
+  { text: string; currency: string; area: string; unemploymentDefinition?: string; incomeLabel?: string; incomeDefinition?: string; noUnemployment?: boolean; povertyDefinition?: string; povertyLabel?: string; newBusinessesDefinition?: string; newBusinessesLabel?: string }
 > = {
   US: {
-    text: "Bureau of Labor Statistics, Local Area Unemployment Statistics (annual average); Census Bureau, American Community Survey 5-year estimates, median household income (public domain)",
+    text: "Bureau of Labor Statistics, Local Area Unemployment Statistics (annual average); Census Bureau, American Community Survey 5-year estimates, median household income; Business Formation Statistics (public domain)",
     currency: "USD",
     area: "The US",
     povertyDefinition: "Residents below the official US poverty threshold (by family size), American Community Survey 5-year estimates.",
+    newBusinessesLabel: "New business applications",
+    newBusinessesDefinition: "Applications to start a business (for an Employer Identification Number) in the county in a year - not all become a business - per 1,000 residents (Census Bureau, Business Formation Statistics).",
   },
   GB: {
     text: "ONS claimant count (latest month) and Annual Survey of Hours and Earnings, residents' median pay, via Nomis (Open Government Licence)",

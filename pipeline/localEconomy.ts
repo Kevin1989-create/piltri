@@ -2,6 +2,7 @@ import { spawn } from "child_process";
 import { createReadStream, readFileSync } from "fs";
 import { createInterface } from "readline";
 import path from "path";
+import { DuckDBInstance } from "@duckdb/node-api";
 import { haversineKm } from "@/lib/geo";
 import { decodeBoundary, type EncodedBoundary } from "@/lib/dataset/schema";
 import { englandWalesNeighbourhoods, inside, neighbourhoodsInside } from "./crime";
@@ -179,6 +180,56 @@ async function loadUnitedStates() {
       income: income ? { year: income.year, byGeo: Object.fromEntries(income.byGeo) } : null,
       poverty: poverty ? Object.fromEntries([...poverty].filter(([geo]) => /^(1600000US|0500000US|0100000US)/.test(geo))) : null,
     };
+  });
+}
+
+/**
+ * New businesses: the Census Bureau's Business Formation Statistics - new
+ * business applications (for an Employer Identification Number) of the
+ * latest year, by county - over the county's population estimate of that
+ * year (public domain). By county only, so every town has its county's.
+ */
+const BFS_COUNTY = "https://www.census.gov/econ/bfs/xlsx/bfs_county_apps_annual.xlsx";
+const BFS_YEAR = 2025;
+const POPEST = `https://www2.census.gov/programs-surveys/popest/datasets/2020-${BFS_YEAR}/counties/totals/co-est${BFS_YEAR}-alldata.csv`;
+
+async function loadUsCreations() {
+  return cached(`economy-us-creations-v2-${BFS_YEAR}`, async () => {
+    const xlsx = (await downloadOnce(BFS_COUNTY, `census/bfs-county-apps-${BFS_YEAR}.xlsx`)).split(path.sep).join("/");
+    const con = await (await DuckDBInstance.create(":memory:")).connect();
+    await con.run("INSTALL excel; LOAD excel;");
+    // The sheet's header is on its third row.
+    const rows = (await con.runAndReadAll(`SELECT * FROM read_xlsx('${xlsx}', all_varchar=true, header=false, range='A3:AZ5000')`)).getRowsJS() as (string | null)[][];
+    const column = rows[0].indexOf(`BA${BFS_YEAR}`);
+    if (column < 0) throw new Error(`BFS: no BA${BFS_YEAR} column`);
+    const applications: Record<string, number> = {};
+    for (const r of rows.slice(1)) if (r[2] && /^\d{5}$/.test(r[2]) && r[column] != null && r[column] !== "") applications[r[2]] = Number(r[column]);
+    const residents: Record<string, number> = {};
+    const lines = readFileSync(await downloadOnce(POPEST, `census/co-est${BFS_YEAR}-alldata.csv`), "latin1").split(/\r?\n/);
+    const head = lines[0].split(",");
+    const at = { level: head.indexOf("SUMLEV"), state: head.indexOf("STATE"), county: head.indexOf("COUNTY"), pop: head.indexOf(`POPESTIMATE${BFS_YEAR}`) };
+    for (const line of lines.slice(1)) {
+      const c = line.split(",");
+      if (c[at.level] === "050") residents[`${c[at.state]}${c[at.county]}`] = Number(c[at.pop]);
+    }
+    const per1k: Record<string, number> = {};
+    let nationApps = 0;
+    let nationResidents = 0;
+    for (const [fips, n] of Object.entries(applications)) {
+      const people = residents[fips];
+      if (!people) continue;
+      nationApps += n;
+      nationResidents += people;
+      if (people >= 500) per1k[fips] = Math.round((n / people) * 10000) / 10;
+    }
+    // New York City is five counties (its boroughs): theirs together.
+    const nyc = ["36005", "36047", "36061", "36081", "36085"];
+    const nycApps = nyc.reduce((sum, c) => sum + (applications[c] ?? 0), 0);
+    const nycResidents = nyc.reduce((sum, c) => sum + (residents[c] ?? 0), 0);
+    if (nycResidents) per1k.NYC = Math.round((nycApps / nycResidents) * 10000) / 10;
+    const national = nationResidents ? Math.round((nationApps / nationResidents) * 10000) / 10 : null;
+    log("economy", `US: new business applications for ${Object.keys(per1k).length} counties, ${national} per 1,000 nationally`);
+    return { per1k, national, year: String(BFS_YEAR) };
   });
 }
 
@@ -576,7 +627,7 @@ export async function sampleLocalEconomy(
   /** The place's outline (its border, or its built-up area), if any. */
   outlineOf: (i: number) => EncodedBoundary | null
 ): Promise<LocalEconomy[]> {
-  return cached(`local-economy-v16-${pointsKey(places)}`, async () => {
+  return cached(`local-economy-v18-${pointsKey(places)}`, async () => {
     const usAdmin = new Map<number, { state: string; county: string }>();
     const countyNames = new Map<string, string>();
     // British places' council area (GeoNames' second level: Scotland's
@@ -605,6 +656,7 @@ export async function sampleLocalEconomy(
       else if (c[8] === "ES" && /^\d{5}$/.test(c[12] ?? "")) esMunicipalityOf.set(Number(c[0]), c[12]);
     }
     const us = places.some((p) => p.countryCode === "US") ? await loadUnitedStates() : null;
+    const usCreations = us ? await loadUsCreations() : null;
     if (us) {
       // State postal code -> FIPS, from the gazetteer's codes.
       for (const [state, list] of Object.entries(us.places)) if (list[0]) stateFips.set(state, list[0].geoid.slice(0, 2));
@@ -814,7 +866,9 @@ export async function sampleLocalEconomy(
         const countyIncome = countyFips ? us.income?.byGeo[`0500000US${countyFips}`] : undefined;
         const incomeValue = placeIncome ?? countyIncome;
         const nationalIncome = us.income?.byGeo["0100000US"];
-        if (unemployment == null && incomeValue == null) return EMPTY;
+        const isNyc = p.cityName === "New York City";
+        const creations = isNyc ? usCreations?.per1k.NYC : countyFips ? usCreations?.per1k[countyFips] : undefined;
+        if (unemployment == null && incomeValue == null && creations == null) return EMPTY;
         if (cityU || placeIncome) own++;
         else area++;
         const countyName = countyNames.get(`${admin.state}.${admin.county}`) ?? "the county";
@@ -834,6 +888,9 @@ export async function sampleLocalEconomy(
               ? {}
               : { povertyPct: value, povertyNationalPct: us.poverty?.["0100000US"] ?? null, povertyYear: `${us.income.year - 4}-${us.income.year}`, povertyArea: own == null ? countyName : null };
           })(),
+          ...(creations == null
+            ? {}
+            : { newBusinessesPer1k: creations, newBusinessesNationalPer1k: usCreations?.national ?? null, newBusinessesYear: usCreations?.year ?? null, newBusinessesArea: isNyc ? null : countyName }),
           source: "US",
         };
       }
@@ -879,4 +936,4 @@ export async function sampleLocalEconomy(
   });
 }
 
-export const LOCAL_ECONOMY_SOURCE = "US: Bureau of Labor Statistics, Local Area Unemployment Statistics; Census Bureau, American Community Survey 5-year estimates (public domain). Great Britain: ONS claimant count and Annual Survey of Hours and Earnings, via Nomis (Open Government Licence). France: INSEE census 2023, Filosofi 2023 and business creations (SIDE) 2025 (Licence Ouverte). Netherlands: CBS regional labour force and district key figures (CC BY 4.0). Spain: INE Atlas de distribución de renta de los hogares. Canada: Statistics Canada, 2021 census (Open Government Licence - Canada)";
+export const LOCAL_ECONOMY_SOURCE = "US: Bureau of Labor Statistics, Local Area Unemployment Statistics; Census Bureau, American Community Survey 5-year estimates, Business Formation Statistics and population estimates (public domain). Great Britain: ONS claimant count and Annual Survey of Hours and Earnings, via Nomis (Open Government Licence). France: INSEE census 2023, Filosofi 2023 and business creations (SIDE) 2025 (Licence Ouverte). Netherlands: CBS regional labour force and district key figures (CC BY 4.0). Spain: INE Atlas de distribución de renta de los hogares. Canada: Statistics Canada, 2021 census (Open Government Licence - Canada)";

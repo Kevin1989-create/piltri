@@ -341,6 +341,7 @@ function localEconomyRows(e: CityExploreData["economy"], countryCode: string): K
   }
   // New businesses (2026-11-29), for the countries with local figures.
   if (src.newBusinessesDefinition) {
+    const bLabel = src.newBusinessesLabel ?? "New businesses";
     const bAbout = {
       definition:
         src.newBusinessesDefinition +
@@ -349,10 +350,10 @@ function localEconomyRows(e: CityExploreData["economy"], countryCode: string): K
         (e.newBusinessesArea ? ` The town has no figure of its own: this is ${e.newBusinessesArea}'s.` : ""),
       source: src.text,
     };
-    if (e.newBusinessesPer1k == null || !e.newBusinessesNationalPer1k) rows.push(missing("New businesses", "city", bAbout));
+    if (e.newBusinessesPer1k == null || !e.newBusinessesNationalPer1k) rows.push(missing(bLabel, "city", bAbout));
     else {
       const ratio = (e.newBusinessesPer1k / e.newBusinessesNationalPer1k) * 100;
-      const row = scored("New businesses", ratio, `${num(e.newBusinessesPer1k, 1)} per 1,000`, "city", SCALES.newBusinesses, (n) => `${num(n)}% of the national rate`, bAbout, `(${num(e.newBusinessesPer1k / e.newBusinessesNationalPer1k, 1)}× national)`);
+      const row = scored(bLabel, ratio, `${num(e.newBusinessesPer1k, 1)} per 1,000`, "city", SCALES.newBusinesses, (n) => `${num(n)}% of the national rate`, bAbout, `(${num(e.newBusinessesPer1k / e.newBusinessesNationalPer1k, 1)}× national)`);
       rows.push(e.newBusinessesArea ? { ...row, note: `For ${e.newBusinessesArea}` } : row);
     }
   }
