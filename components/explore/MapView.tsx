@@ -372,9 +372,6 @@ const SPOT_ZOOM = 13;
 /** A spot dropped with a tap: in closer, to its streets (2026-11-29,
  *  owner: "zoom in the map"). */
 const TAP_SPOT_ZOOM = 16;
-/** Waiting for a spot's tap: in this close at least, to see the streets
- *  being tapped (2026-11-29, owner: "we don't know where we click"). */
-const PLACING_ZOOM = 14;
 const SPOT_COLOR = "#BA7517";
 const SECOND_SPOT_COLOR = "#3B6E8F";
 
@@ -2250,36 +2247,6 @@ export function MapView({
   // in the room left (2026-11-08, owner: "the window ... is hiding the
   // part of the city"), and the place's own framing comes back when the
   // card closes. A spot reopened from the list or a link frames itself.
-  // Drop a spot, on: the map comes in to its streets, around where it's
-  // looking, so a tap lands where meant (2026-11-29, owner).
-  useEffect(() => {
-    const map = mapRef.current;
-    if (spotMode !== "a" || !map || !mapLoadedRef.current || !listHere) return;
-    // After the map's own framing as it expands: once it has been still
-    // for a moment.
-    let timer = setTimeout(go, 600);
-    const onStart = () => clearTimeout(timer);
-    const onEnd = () => {
-      clearTimeout(timer);
-      timer = setTimeout(go, 150);
-    };
-    function stop() {
-      clearTimeout(timer);
-      map!.off("movestart", onStart);
-      map!.off("moveend", onEnd);
-    }
-    function go() {
-      stop();
-      // Towards the city's centre (2026-11-29, owner: "a first overall zoom
-      // toward the centre of the city"); a tap then goes closer.
-      const { lat, lng } = cardContextRef.current;
-      if (map!.getZoom() < PLACING_ZOOM) map!.easeTo({ center: [lng, lat], zoom: PLACING_ZOOM, ...cameraMotion() });
-    }
-    map.on("movestart", onStart);
-    map.on("moveend", onEnd);
-    return stop;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [spotMode, listHere]);
   const hadSpotRef = useRef(false);
   const spotFramedRef = useRef(false);
   useEffect(() => {
