@@ -189,7 +189,7 @@ export function SearchBar({
           "placeholder:text-ink-300 focus:outline-none transition-[colors,box-shadow]",
           hero
             ? cn(
-                "h-[clamp(50px,8.4dvh,68px)] sm:h-16 rounded-2xl border border-ink-900/[0.16] pl-11 sm:pl-14 pr-16 sm:pr-36 text-[17px] sm:text-lg placeholder:text-ink-500 placeholder:text-[15px] sm:placeholder:text-lg",
+                "h-[clamp(50px,8.4dvh,68px)] sm:h-16 rounded-2xl border border-ink-900/[0.16] pl-10 sm:pl-14 pr-[60px] sm:pr-36 text-[17px] sm:text-lg placeholder:text-ink-500 placeholder:text-[length:min(14px,3.7vw)] sm:placeholder:text-lg",
                 // A warm lift, and an amber glow while typing.
                 "shadow-[0_1px_2px_rgba(30,26,22,0.06),0_14px_36px_-12px_rgba(150,96,15,0.35)]",
                 "focus:border-piltri-amber/60 focus:shadow-[0_0_0_4px_rgba(186,117,23,0.16),0_14px_36px_-12px_rgba(150,96,15,0.4)]"
