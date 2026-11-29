@@ -80,8 +80,9 @@ export function googleMapsDirectionsUrl(from: Point, to: Point, mode: Route["mod
 }
 
 /** Google Street View at a point (2026-11-28, owner): an ordinary link
- *  opened in a new tab - no API, no key. Google shows the nearest
- *  panorama, or its map where there is none. */
+ *  opened in a new tab - no API, no key. The classic "cbll" form: the
+ *  "api=1" one sent the Google Maps app to the person's own location
+ *  (2026-11-29, owner). Google shows the nearest panorama. */
 export function streetViewUrl(at: Point): string {
-  return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${at.lat.toFixed(6)},${at.lng.toFixed(6)}`;
+  return `https://www.google.com/maps?layer=c&cbll=${at.lat.toFixed(6)},${at.lng.toFixed(6)}`;
 }

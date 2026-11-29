@@ -800,6 +800,11 @@ export function MapView({
   const [spotMode, setSpotMode] = useState<"a" | "b" | null>(null);
   const spotModeRef = useRef(spotMode);
   spotModeRef.current = spotMode;
+  /** Street View (2026-11-29, owner: "as Google"): the button waits for a
+   *  tap on a street, which opens Google Street View there. */
+  const [streetMode, setStreetMode] = useState(false);
+  const streetModeRef = useRef(streetMode);
+  streetModeRef.current = streetMode;
   // The address box, opened with its own button (components/explore/
   // AddressSearch.tsx, 2026-11-11): an address picked becomes the spot.
   const [addressOpen, setAddressOpen] = useState(false);
@@ -819,7 +824,7 @@ export function MapView({
   /** The map's cursor off the icons: the spot's own pin while a tap places
    *  or moves a spot (2026-11-11, owner: not the black crosshair). */
   const restingCursorRef = useRef<() => string>(() => "");
-  restingCursorRef.current = () => (spotMode === "b" ? SECOND_PIN_CURSOR : spotMode || spotA ? PIN_CURSOR : onMapClick ? "pointer" : "");
+  restingCursorRef.current = () => (streetMode ? "crosshair" : spotMode === "b" ? SECOND_PIN_CURSOR : spotMode || spotA ? PIN_CURSOR : onMapClick ? "pointer" : "");
   // A Yes being shown counts as ticked in the layer list (2026-10-29, on
   // request: tap a Yes, expand the map - it's already ticked).
   const focusKind = focus?.style === "pin" && focus.kind !== "capital" ? focus.kind : null;
@@ -1058,6 +1063,13 @@ export function MapView({
     };
 
     map.on("click", async (e) => {
+      // Waiting for a street: Google Street View there, in a new tab
+      // (opened before any await, so it counts as the tap's own).
+      if (streetModeRef.current) {
+        window.open(streetViewUrl({ lat: e.lngLat.lat, lng: e.lngLat.lng }), "_blank", "noopener,noreferrer");
+        setStreetMode(false);
+        return;
+      }
       // Placing a spot: exactly where tapped, named after what's under it.
       // With a spot on the map, any tap moves it there (2026-11-07, owner:
       // "without having to click on the cross") - except a tap on an icon,
@@ -1345,8 +1357,8 @@ export function MapView({
       const card = new maplibregl.Popup({ offset: 14, closeButton: true, maxWidth: "260px", className: "piltri-place-popup" });
       for (const id of [`${FOCUS_POINTS_ID}-icons`, `${LAYERS_SOURCE_ID}-icons`, ...MAP_LAYER_KINDS.map(osmLayerId)]) {
         map.on("click", id, (e) => {
-          // A tap placing a spot is for the spot.
-          if (spotModeRef.current) return;
+          // A tap placing a spot is for the spot; one for Street View, for that.
+          if (spotModeRef.current || streetModeRef.current) return;
           const feature = e.features?.[0];
           if (!feature || feature.geometry.type !== "Point") return;
           const [plng, plat] = feature.geometry.coordinates as [number, number];
@@ -2178,6 +2190,15 @@ export function MapView({
   useEffect(() => {
     const canvas = mapRef.current?.getCanvas();
     if (canvas) canvas.style.cursor = restingCursorRef.current();
+    if (streetMode) {
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key !== "Escape") return;
+        e.stopImmediatePropagation();
+        setStreetMode(false);
+      };
+      window.addEventListener("keydown", onKey, true);
+      return () => window.removeEventListener("keydown", onKey, true);
+    }
     if (!spotMode) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -2186,7 +2207,7 @@ export function MapView({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [spotMode, onMapClick, !!spotA]);
+  }, [spotMode, streetMode, onMapClick, !!spotA]);
 
   // The spots saved here, small - a tap reopens one.
   useEffect(() => {
@@ -2737,6 +2758,7 @@ export function MapView({
                   turnSpotOff();
                 } else {
                   expandFor("spot");
+                  setStreetMode(false);
                   setSpotMode("a");
                 }
               }}
@@ -2779,18 +2801,25 @@ export function MapView({
             </button>
           )}
           {!smallMap && (
-            // Street View where the map is centred, in Google (2026-11-28,
-            // owner) - a link out, no API.
+            // Street View, as in Google (2026-11-29, owner): on, it waits
+            // for a tap on a street, which opens Google Street View there -
+            // a link out, no API (Google's coverage lines can't be shown on
+            // another map).
             <button
               type="button"
               onClick={() => {
-                const c = mapRef.current?.getCenter();
-                if (c) window.open(streetViewUrl({ lat: c.lat, lng: c.lng }), "_blank", "noopener,noreferrer");
+                if (!streetMode && spotMode) setSpotMode(null);
+                setStreetMode(!streetMode);
               }}
-              aria-label="Street View here, in Google"
-              title="Street View here (opens Google)"
+              aria-label="Street View: tap a street to open it in Google"
+              aria-pressed={streetMode}
+              title={streetMode ? "Cancel Street View" : "Street View: tap a street (opens Google)"}
               style={{ top: streetTop, right: streetRight }}
-              className={cn("absolute z-10 flex h-[29px] w-[29px] items-center justify-center rounded bg-white text-ink-900 shadow-[0_0_0_2px_rgba(0,0,0,0.1)] hover:bg-surface-muted", BUTTON_GLIDE)}
+              className={cn(
+                "absolute z-10 flex h-[29px] w-[29px] items-center justify-center rounded shadow-[0_0_0_2px_rgba(0,0,0,0.1)]",
+                BUTTON_GLIDE,
+                streetMode ? "bg-piltri-amber text-white" : "bg-white text-ink-900 hover:bg-surface-muted"
+              )}
             >
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 <circle cx="12" cy="5" r="2.2" />
@@ -2861,6 +2890,14 @@ export function MapView({
             </div>
           )}
         </>
+      )}
+      {streetMode && (
+        <div className="absolute bottom-8 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-pill bg-ink-900/80 py-1.5 pl-4 pr-1.5 text-xs text-white">
+          Tap a street to open Street View
+          <button type="button" onClick={() => setStreetMode(false)} className="rounded-pill bg-white/15 px-2.5 py-0.5 hover:bg-white/25">
+            Cancel
+          </button>
+        </div>
       )}
       {spotMode === "a" && (
         <div className="absolute bottom-8 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-pill bg-ink-900/80 py-1.5 pl-4 pr-1.5 text-xs text-white">
