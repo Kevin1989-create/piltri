@@ -261,7 +261,7 @@ export const ECONOMY_SOURCES: Record<
     incomeDefinition: "The net income in the middle, per consumption unit (the first adult counts 1, other people 14+ 0.5, children 0.3): half the residents have more, half less - the municipality's.",
   },
   NL: {
-    text: "CBS: Arbeidsdeelname, regionale indeling (labour force survey) and Kerncijfers wijken en buurten, by municipality (CC BY 4.0)",
+    text: "CBS: Arbeidsdeelname, regionale indeling (labour force survey) and Kerncijfers wijken en buurten, by municipality; new establishments by region (CC BY 4.0)",
     currency: "EUR",
     area: "The Netherlands",
     unemploymentDefinition: "The share of the labour force (people aged 15-74 working or looking for work) out of a job and looking for one - the municipality's, from the labour force survey.",
@@ -269,6 +269,7 @@ export const ECONOMY_SOURCES: Record<
     incomeDefinition: "The average disposable income of households, adjusted for their size (standardised) - the municipality's.",
     povertyLabel: "On social assistance",
     povertyDefinition: "Residents receiving social assistance (bijstand, the Participation Act's minimum income), per 100 residents - the municipality's, from CBS' district key figures of that year.",
+    newBusinessesDefinition: "New business locations opened in the region in a year - every new company, sole trader and branch (CBS) - per 1,000 residents. By COROP region, the finest level published.",
   },
   FR: {
     text: "INSEE: census 2023 (labour force), Filosofi 2023 (standard of living) and business creations 2025, by commune (Licence Ouverte)",

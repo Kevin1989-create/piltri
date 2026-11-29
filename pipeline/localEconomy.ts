@@ -551,6 +551,42 @@ async function loadNetherlands() {
   });
 }
 
+/**
+ * New businesses: CBS's new establishments (oprichtingen van vestigingen,
+ * every new business location) of the latest year, by COROP region - its
+ * finest level - over the region's residents (its municipalities', from
+ * "Gebieden in Nederland" of that year), CC BY 4.0. A town has its region's,
+ * named.
+ */
+const NL_CREATIONS_YEAR = 2025;
+const NL_AREAS_TABLE = "86059NED";
+
+async function loadNlCreations() {
+  return cached(`economy-nl-creations-${NL_CREATIONS_YEAR}`, async () => {
+    const trim = (v: unknown) => String(v ?? "").trim();
+    const regionOf: Record<string, string> = {};
+    const regionNames: Record<string, string> = {};
+    const regionResidents: Record<string, number> = {};
+    for (const r of await cbsRows(NL_AREAS_TABLE, "startswith(RegioS,'GM')")) {
+      const gm = trim(r.RegioS);
+      const region = trim(r.Code_10);
+      if (!region) continue;
+      regionOf[gm] = region;
+      regionNames[region] = trim(r.Naam_11);
+      regionResidents[region] = (regionResidents[region] ?? 0) + (Number(r.Inwonertal_56) || 0);
+    }
+    const created: Record<string, number> = {};
+    for (const r of await cbsRows("83631NED", `Perioden eq '${NL_CREATIONS_YEAR}JJ00' and BedrijfstakkenBranchesSBI2008 eq 'T001081' and (startswith(RegioS,'CR') or startswith(RegioS,'NL01'))`))
+      if (r.OprichtingenVanVestigingen_1 != null) created[trim(r.RegioS)] = Number(r.OprichtingenVanVestigingen_1);
+    const per1k: Record<string, number> = {};
+    for (const [region, people] of Object.entries(regionResidents)) if (created[region] != null && people > 0) per1k[region] = Math.round((created[region] / people) * 10000) / 10;
+    const allResidents = Object.values(regionResidents).reduce((a, b) => a + b, 0);
+    const national = created.NL01 && allResidents ? Math.round((created.NL01 / allResidents) * 10000) / 10 : null;
+    log("economy", `Netherlands: new businesses for ${Object.keys(per1k).length} regions, ${national} per 1,000 nationally`);
+    return { regionOf, regionNames, per1k, national, year: String(NL_CREATIONS_YEAR) };
+  });
+}
+
 // ---- Spain -------------------------------------------------------------------
 
 /**
@@ -666,7 +702,7 @@ export async function sampleLocalEconomy(
   /** The place's outline (its border, or its built-up area), if any. */
   outlineOf: (i: number) => EncodedBoundary | null
 ): Promise<LocalEconomy[]> {
-  return cached(`local-economy-v19-${pointsKey(places)}`, async () => {
+  return cached(`local-economy-v20-${pointsKey(places)}`, async () => {
     const usAdmin = new Map<number, { state: string; county: string }>();
     const countyNames = new Map<string, string>();
     // British places' council area (GeoNames' second level: Scotland's
@@ -703,6 +739,7 @@ export async function sampleLocalEconomy(
     const fr = places.some((p) => FR_PLACES.has(p.countryCode)) ? await loadFrance() : null;
     const frCreations = fr ? await loadFranceCreations() : null;
     const nl = places.some((p) => p.countryCode === "NL") ? await loadNetherlands() : null;
+    const nlCreations = nl ? await loadNlCreations() : null;
     const es = places.some((p) => p.countryCode === "ES") ? await loadSpain() : null;
     const ca = places.some((p) => p.countryCode === "CA") ? await loadCanada() : null;
     // Canadian subdivisions by province and name.
@@ -841,7 +878,9 @@ export async function sampleLocalEconomy(
         const code = nlMunicipalityOf.get(p.geonameId) ?? "";
         const rate = nl.unemployment[code];
         const income = nl.income[code];
-        if (rate == null && income == null) return EMPTY;
+        const nlRegion = nlCreations?.regionOf[code];
+        const creations = nlRegion ? nlCreations?.per1k[nlRegion] : undefined;
+        if (rate == null && income == null && creations == null) return EMPTY;
         // The municipality's main town (30%+ of its residents) has them as its own.
         const main = p.population >= 0.3 * (nl.residents[code] ?? Infinity);
         const label = main ? null : `the municipality of ${nl.names[code] || code}`;
@@ -860,6 +899,10 @@ export async function sampleLocalEconomy(
           povertyNationalPct: nl.assistance[code] == null ? null : nl.assistance.national ?? null,
           povertyYear: nl.assistance[code] == null ? null : nl.assistanceYear,
           povertyArea: nl.assistance[code] == null ? null : label,
+          newBusinessesPer1k: creations ?? null,
+          newBusinessesNationalPer1k: creations == null ? null : nlCreations?.national ?? null,
+          newBusinessesYear: creations == null ? null : nlCreations?.year ?? null,
+          newBusinessesArea: creations == null || !nlRegion ? null : `the ${nlCreations?.regionNames[nlRegion]} region`,
           source: "NL",
         };
       }
@@ -981,4 +1024,4 @@ export async function sampleLocalEconomy(
   });
 }
 
-export const LOCAL_ECONOMY_SOURCE = "US: Bureau of Labor Statistics, Local Area Unemployment Statistics; Census Bureau, American Community Survey 5-year estimates, Business Formation Statistics and population estimates (public domain). Great Britain: ONS claimant count and Annual Survey of Hours and Earnings, via Nomis; business demography (Open Government Licence). France: INSEE census 2023, Filosofi 2023 and business creations (SIDE) 2025 (Licence Ouverte). Netherlands: CBS regional labour force and district key figures (CC BY 4.0). Spain: INE Atlas de distribución de renta de los hogares. Canada: Statistics Canada, 2021 census (Open Government Licence - Canada)";
+export const LOCAL_ECONOMY_SOURCE = "US: Bureau of Labor Statistics, Local Area Unemployment Statistics; Census Bureau, American Community Survey 5-year estimates, Business Formation Statistics and population estimates (public domain). Great Britain: ONS claimant count and Annual Survey of Hours and Earnings, via Nomis; business demography (Open Government Licence). France: INSEE census 2023, Filosofi 2023 and business creations (SIDE) 2025 (Licence Ouverte). Netherlands: CBS regional labour force, district key figures and new establishments (CC BY 4.0). Spain: INE Atlas de distribución de renta de los hogares. Canada: Statistics Canada, 2021 census (Open Government Licence - Canada)";
