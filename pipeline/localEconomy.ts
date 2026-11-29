@@ -314,6 +314,45 @@ async function loadEnglandWales() {
   });
 }
 
+/**
+ * New businesses: ONS business demography - births of new enterprises
+ * (newly registered for VAT or PAYE) of the latest year, by council area
+ * (Table 1.1c) - over the council's mid-year population (Nomis), Open
+ * Government Licence. By council: a town has its council's, named.
+ */
+const ONS_DEMOGRAPHY = "https://www.ons.gov.uk/file?uri=/businessindustryandtrade/business/activitysizeandlocation/datasets/businessdemographyreferencetable/current/businessdemographyexceltables2025.xlsx";
+
+async function loadGbCreations() {
+  return cached("economy-gb-creations-2025", async () => {
+    const xlsx = (await downloadOnce(ONS_DEMOGRAPHY, "ons/business-demography-2025.xlsx")).split(path.sep).join("/");
+    const con = await (await DuckDBInstance.create(":memory:")).connect();
+    await con.run("INSTALL excel; LOAD excel;");
+    const rows = (await con.runAndReadAll(`SELECT * FROM read_xlsx('${xlsx}', sheet='Table 1.1c', all_varchar=true, header=false, range='A4:F600')`)).getRowsJS() as (string | null)[][];
+    // The header row: the years; the latest is the last.
+    const years = rows[0];
+    const column = years.reduce((best, y, i) => (y && /^\d{4}$/.test(y) && (best < 0 || Number(y) > Number(years[best])) ? i : best), -1);
+    if (column < 0) throw new Error("ONS business demography: no year column");
+    const births: Record<string, number> = {};
+    for (const r of rows.slice(1)) if (r[0] && r[column] != null && r[column] !== "") births[r[0]] = Number(r[column]);
+    // Council (and region: London as a whole) residents, by code, named as in the pay figures.
+    const per1k: Record<string, number> = {};
+    for (const type of ["TYPE424", "TYPE480"]) {
+      const people = await nomisCsv(`${NOMIS}/NM_2002_1.data.csv?geography=${type}&date=latest&gender=0&c_age=200&measures=20100&select=geography_code,geography_name,obs_value`, `population-${type}`);
+      for (const [code, name, value] of people) {
+        const n = births[code];
+        if (n == null || !(Number(value) > 0)) continue;
+        per1k[name] = Math.round((n / Number(value)) * 10000) / 10;
+      }
+    }
+    // England and Wales', beside which the other figures are shown.
+    const ew = await nomisCsv(`${NOMIS}/NM_2002_1.data.csv?geography=${NOMIS_ENGLAND_WALES}&date=latest&gender=0&c_age=200&measures=20100&select=obs_value`, "population-ew");
+    const ewResidents = Number(ew[0]?.[0]);
+    const national = births.K04000001 && ewResidents > 0 ? Math.round((births.K04000001 / ewResidents) * 10000) / 10 : null;
+    log("economy", `GB: new businesses for ${Object.keys(per1k).length} council areas, ${national} per 1,000 in England and Wales`);
+    return { per1k, national, year: String(years[column]) };
+  });
+}
+
 // ---- France -----------------------------------------------------------------
 
 /**
@@ -627,7 +666,7 @@ export async function sampleLocalEconomy(
   /** The place's outline (its border, or its built-up area), if any. */
   outlineOf: (i: number) => EncodedBoundary | null
 ): Promise<LocalEconomy[]> {
-  return cached(`local-economy-v18-${pointsKey(places)}`, async () => {
+  return cached(`local-economy-v19-${pointsKey(places)}`, async () => {
     const usAdmin = new Map<number, { state: string; county: string }>();
     const countyNames = new Map<string, string>();
     // British places' council area (GeoNames' second level: Scotland's
@@ -680,6 +719,7 @@ export async function sampleLocalEconomy(
       if (code && (esMain.get(code) == null || p.population > places[esMain.get(code)!].population)) esMain.set(code, i);
     });
     const gb = places.some((p) => p.countryCode === "GB") ? await loadEnglandWales() : null;
+    const gbCreations = gb ? await loadGbCreations() : null;
     const grid = gb ? await englandWalesNeighbourhoods() : null;
     // England and Wales' rate: every neighbourhood's claimants over its residents aged 16-64.
     let gbCount = 0;
@@ -725,7 +765,8 @@ export async function sampleLocalEconomy(
         const councilClaims = council ? gb.claimants[`council|${council}`] : undefined;
         const rate = ownRate ? (count / working) * 100 : councilClaims ? (councilClaims.count / councilClaims.working) * 100 : null;
         const income = council ? gb.pay[council] : undefined;
-        if (rate == null && income == null) return EMPTY;
+        const creations = council ? gbCreations?.per1k[council] : undefined;
+        if (rate == null && income == null && creations == null) return EMPTY;
         if (ownRate) own++;
         else area++;
         const councilLabel = council && council !== p.cityName ? council : null;
@@ -738,6 +779,10 @@ export async function sampleLocalEconomy(
           incomeVsNationalPct: income && gb.pay.national ? Math.round((income / gb.pay.national) * 100) : null,
           incomeYear: income ? gb.payYear : null,
           incomeArea: income ? councilLabel : null,
+          newBusinessesPer1k: creations ?? null,
+          newBusinessesNationalPer1k: creations == null ? null : gbCreations?.national ?? null,
+          newBusinessesYear: creations == null ? null : gbCreations?.year ?? null,
+          newBusinessesArea: creations == null ? null : councilLabel,
           source: "GB",
         };
       }
@@ -936,4 +981,4 @@ export async function sampleLocalEconomy(
   });
 }
 
-export const LOCAL_ECONOMY_SOURCE = "US: Bureau of Labor Statistics, Local Area Unemployment Statistics; Census Bureau, American Community Survey 5-year estimates, Business Formation Statistics and population estimates (public domain). Great Britain: ONS claimant count and Annual Survey of Hours and Earnings, via Nomis (Open Government Licence). France: INSEE census 2023, Filosofi 2023 and business creations (SIDE) 2025 (Licence Ouverte). Netherlands: CBS regional labour force and district key figures (CC BY 4.0). Spain: INE Atlas de distribución de renta de los hogares. Canada: Statistics Canada, 2021 census (Open Government Licence - Canada)";
+export const LOCAL_ECONOMY_SOURCE = "US: Bureau of Labor Statistics, Local Area Unemployment Statistics; Census Bureau, American Community Survey 5-year estimates, Business Formation Statistics and population estimates (public domain). Great Britain: ONS claimant count and Annual Survey of Hours and Earnings, via Nomis; business demography (Open Government Licence). France: INSEE census 2023, Filosofi 2023 and business creations (SIDE) 2025 (Licence Ouverte). Netherlands: CBS regional labour force and district key figures (CC BY 4.0). Spain: INE Atlas de distribución de renta de los hogares. Canada: Statistics Canada, 2021 census (Open Government Licence - Canada)";

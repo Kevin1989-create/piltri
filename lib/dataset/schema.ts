@@ -237,12 +237,13 @@ export const ECONOMY_SOURCES: Record<
     newBusinessesDefinition: "Applications to start a business (for an Employer Identification Number) in the county in a year - not all become a business - per 1,000 residents (Census Bureau, Business Formation Statistics).",
   },
   GB: {
-    text: "ONS claimant count (latest month) and Annual Survey of Hours and Earnings, residents' median pay, via Nomis (Open Government Licence)",
+    text: "ONS claimant count (latest month) and Annual Survey of Hours and Earnings, residents' median pay, via Nomis; ONS business demography (Open Government Licence)",
     currency: "GBP",
     area: "England and Wales",
     unemploymentDefinition: "People claiming unemployment-related benefits (Jobseeker's Allowance, or Universal Credit while looking for work), as a share of residents aged 16-64.",
     incomeLabel: "Median pay",
     incomeDefinition: "The gross annual pay in the middle of the council area's working residents: half earn more, half less - before tax.",
+    newBusinessesDefinition: "Businesses born in the council area in a year - newly registered for VAT or PAYE (ONS business demography) - per 1,000 residents.",
   },
   CA: {
     text: "Statistics Canada, 2021 census: tables 98-10-0485 (labour force status) and 98-10-0057 (household income), by census subdivision (Open Government Licence - Canada)",
