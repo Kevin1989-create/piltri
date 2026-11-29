@@ -374,7 +374,7 @@ const SPOT_ZOOM = 13;
 const TAP_SPOT_ZOOM = 16;
 /** Waiting for a spot's tap: in this close at least, to see the streets
  *  being tapped (2026-11-29, owner: "we don't know where we click"). */
-const PLACING_ZOOM = 15;
+const PLACING_ZOOM = 14;
 const SPOT_COLOR = "#BA7517";
 const SECOND_SPOT_COLOR = "#3B6E8F";
 
@@ -2270,7 +2270,10 @@ export function MapView({
     }
     function go() {
       stop();
-      if (map!.getZoom() < PLACING_ZOOM) map!.easeTo({ zoom: PLACING_ZOOM, ...cameraMotion() });
+      // Towards the city's centre (2026-11-29, owner: "a first overall zoom
+      // toward the centre of the city"); a tap then goes closer.
+      const { lat, lng } = cardContextRef.current;
+      if (map!.getZoom() < PLACING_ZOOM) map!.easeTo({ center: [lng, lat], zoom: PLACING_ZOOM, ...cameraMotion() });
     }
     map.on("movestart", onStart);
     map.on("moveend", onEnd);
