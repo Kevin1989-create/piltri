@@ -80,10 +80,9 @@ export function googleMapsDirectionsUrl(from: Point, to: Point, mode: Route["mod
 }
 
 /** Google Street View at a point (2026-11-28, owner): an ordinary link
- *  opened in a new tab - no API, no key. In the form Google's own Street
- *  View links take ("3a" and the Street View layer, "!1e3"), which opens
- *  the nearest panorama - in the browser and in the Google Maps app. The
- *  "api=1" and "cbll" forms opened only the map (2026-11-29, owner). */
+ *  opened in a new tab - no API, no key. Google's documented Street View
+ *  link: it opens the nearest panorama (tested 2026-11-29 - the "cbll" and
+ *  "3a/!1e3" forms opened only the map). */
 export function streetViewUrl(at: Point): string {
-  return `https://www.google.com/maps/@${at.lat.toFixed(6)},${at.lng.toFixed(6)},3a,75y,0h,90t/data=!3m1!1e3`;
+  return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${at.lat.toFixed(6)},${at.lng.toFixed(6)}`;
 }
