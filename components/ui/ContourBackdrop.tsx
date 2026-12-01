@@ -29,8 +29,8 @@ interface Hill {
 }
 
 const HILLS: Record<"right" | "left", Hill> = {
-  right: { x: 330, y: 120, phase: [0, 1.2, 0], wave: [0.1, 0.06, 0.035], sx: 1.35, sy: 0.9, tilt: 0, step: 24 },
-  left: { x: 70, y: 175, phase: [2.1, 0.4, 1.7], wave: [0.13, 0.05, 0.045], sx: 1.15, sy: 1.0, tilt: -0.35, step: 21 },
+  right: { x: 170, y: 110, phase: [0, 1.2, 0], wave: [0.1, 0.06, 0.035], sx: 1.35, sy: 0.9, tilt: 0, step: 24 },
+  left: { x: 250, y: 185, phase: [2.1, 0.4, 1.7], wave: [0.13, 0.05, 0.045], sx: 1.15, sy: 1.0, tilt: -0.35, step: 21 },
 };
 
 function ring(h: Hill, k: number): string {

@@ -62,7 +62,7 @@ export default function ExploreLandingPage() {
               )}
             >
               {/* Coloured as the logo: "Pil" ink, "tri" amber (2026-12-01, owner). */}
-              Find your Pil<span className="text-piltri-amber">tri</span>.
+              Find your Pil<span className="text-piltri-amber">tri.</span>
             </h1>
             {/* 2026-11-22, owner: "To move we need sparks, love, passions...
              *  and also facts". */}
@@ -91,9 +91,6 @@ export default function ExploreLandingPage() {
                 </Link>
               </div>
             </div>
-            <p className="mt-[clamp(6px,1.2dvh,12px)] text-[length:clamp(12px,1.85dvh,14px)] text-ink-500 sm:mt-3 sm:text-[13px] [@media(max-height:760px)_and_(max-width:639px)]:hidden">
-              {places} towns and cities, free and open data.
-            </p>
           </section>
 
           {/* Today's places: centred on one line - it scrolls sideways
@@ -139,7 +136,10 @@ export default function ExploreLandingPage() {
       <footer className={cn("relative flex-shrink-0 w-full mx-auto pb-3 sm:pb-5 flex items-center justify-center text-[11px] text-ink-500", PAGE_WIDTH, PAGE_GUTTER)}>
         {/* The sources are on Data & Sources (2026-11-21, owner); Settings
          *  beside them (2026-12-01, owner). */}
-        <span className="flex items-center gap-4">
+        <span className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+          {/* The count, small, beside the links (2026-12-01, owner: it took
+           *  too much room under the search). */}
+          <span className="w-full text-center italic text-ink-300 sm:w-auto">{places} towns and cities, free and open data</span>
           <Link href={sourcesUrl()} className="hover:text-ink-900">
             Data &amp; Sources
           </Link>
