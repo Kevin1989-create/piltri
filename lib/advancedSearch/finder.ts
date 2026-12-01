@@ -223,6 +223,55 @@ export const NEARBY: Toggle[] = [
   },
 ];
 
+/* ---- Limits (2026-12-01, owner: "a line where the user can drag left or
+ *      right to increase or decrease the max value"): the choices with a
+ *      figure behind them take a limit of the person's own, set with a
+ *      slider - their old fixed value by default. ---- */
+export interface Range {
+  column: string;
+  /** "max": at most the limit (a distance, rain); "min": at least it. */
+  dir: "max" | "min";
+  min: number;
+  max: number;
+  step: number;
+  def: number;
+  /** The limit in the person's units ("25 km", "20°C", "2,500 h"). */
+  show: (v: number, prefs: UnitPreferences) => string;
+}
+const km = (v: number, p: UnitPreferences) => formatDistanceKm(v, p);
+const temp = (v: number, p: UnitPreferences) => formatTemperature(v, p);
+export const RANGES: Record<string, Range> = {
+  warm: { column: T_AVG, dir: "min", min: 8, max: 28, step: 1, def: 18, show: temp },
+  mildWinters: { column: T_LO, dir: "min", min: -15, max: 20, step: 1, def: 5, show: temp },
+  mildSummers: { column: T_HI, dir: "max", min: 18, max: 40, step: 1, def: 30, show: temp },
+  sunny: { column: SUN, dir: "min", min: 1200, max: 3800, step: 100, def: SUNNY_HOURS, show: (v) => `${thousands(v)} h` },
+  dry: { column: RAIN, dir: "max", min: 100, max: 2000, step: 50, def: 600, show: rainText },
+  noSnow: { column: SNOW, dir: "max", min: 0, max: 100, step: 5, def: 5, show: (v, p) => (p.distance === "imperial" ? `${Math.round(v / 2.54)} in` : `${v} cm`) },
+  cleanAir: { column: PM25, dir: "max", min: 5, max: 35, step: 1, def: 10, show: (v) => `${v} µg/m³ of PM2.5` },
+  beach: { column: BEACH, dir: "max", min: 1, max: 100, step: 1, def: BEACH_KM, show: km },
+  lakeBeach: { column: LAKE_BEACH, dir: "max", min: 1, max: 60, step: 1, def: 10, show: km },
+  mountains: { column: MOUNTAIN, dir: "max", min: 5, max: 150, step: 5, def: MOUNTAINS_KM, show: km },
+  forest: { column: FOREST, dir: "max", min: 1, max: 50, step: 1, def: 5, show: km },
+  intlAirport: { column: "liveability.distanceToIntlAirportKm", dir: "max", min: 10, max: 250, step: 5, def: 60, show: km },
+  fastInternet: { column: BROADBAND, dir: "min", min: 10, max: 500, step: 10, def: 100, show: (v) => `${v} Mbps` },
+};
+/** The limit in force: the person's, or the default. */
+export const limitOf = (key: string, s: Pick<FinderState, "limits">) => s.limits[key] ?? RANGES[key]?.def;
+/** What a choice means with its limit: "within 25 km", "20°C or more". */
+export function rangeText(key: string, v: number, prefs: UnitPreferences): string {
+  const r = RANGES[key];
+  if (r.column === T_AVG || r.column === T_LO || r.column === SUN || r.column === BROADBAND) return `${r.show(v, prefs)} or more`;
+  if (r.column === T_HI || r.column === RAIN || r.column === SNOW || r.column === PM25) return `${r.show(v, prefs)} at most`;
+  return `within ${r.show(v, prefs)}`;
+}
+function passes(t: Toggle, col: Col, i: number, s: Pick<FinderState, "limits">): boolean {
+  const r = RANGES[t.key];
+  if (!r) return t.test(col, i);
+  const v = num(col(r.column)(i));
+  const limit = limitOf(t.key, s)!;
+  return v != null && (r.dir === "max" ? v <= limit : v >= limit);
+}
+
 /** A choice is offered only when the dataset has its figures (a figure
  *  added later reaches the site with the next data refresh). */
 const hasColumns = (t: Toggle) => t.needs.every((key) => manifest.advCityColumns.includes(key));
@@ -278,6 +327,8 @@ export interface FinderState {
   nearby: string[];
   strong: string[];
   languages: string[];
+  /** The limits set with the sliders (RANGES), where not the default. */
+  limits: Record<string, number>;
   sort: SortKey;
   view: View;
 }
@@ -290,6 +341,7 @@ export const EMPTY_STATE: FinderState = {
   nearby: [],
   strong: [],
   languages: [],
+  limits: {},
   sort: "match",
   view: "list",
 };
@@ -314,6 +366,13 @@ export function readFinderState(params: URLSearchParams): FinderState {
     nearby: only(list(params, "near"), NEARBY.map((t) => t.key)),
     strong: only(list(params, "strong"), STRONG.map((s) => s.key)),
     languages: only(list(params, "lang"), LANGUAGES),
+    // "lim=beach:25,warm:20"
+    limits: Object.fromEntries(
+      list(params, "lim")
+        .map((x) => x.split(":"))
+        .filter(([key, v]) => RANGES[key] && Number.isFinite(Number(v)))
+        .map(([key, v]) => [key, Math.min(RANGES[key].max, Math.max(RANGES[key].min, Number(v)))])
+    ),
     sort: SORTS.some((s) => s.key === sort) ? (sort as SortKey) : "match",
     view: view === "map" ? "map" : "list",
   };
@@ -330,9 +389,15 @@ export function finderQuery(s: FinderState, from: string | null): string {
   put("near", s.nearby);
   put("strong", s.strong);
   put("lang", s.languages);
+  put(
+    "lim",
+    Object.entries(s.limits)
+      .filter(([key, v]) => RANGES[key] && v !== RANGES[key].def)
+      .map(([key, v]) => `${key}:${v}`)
+  );
   if (s.sort !== "match") qs.set("sort", s.sort);
   if (s.view !== "list") qs.set("view", s.view);
-  return qs.toString().replace(/%2C/g, ",");
+  return qs.toString().replace(/%2C/g, ",").replace(/%3A/g, ":");
 }
 
 /** The criterion columns a state needs loaded (population always: size
@@ -393,7 +458,7 @@ export function runFinder(
       const sections = table.sections(i);
       if (!strong.every((key) => sections[key] >= STRONG_MIN)) continue;
     }
-    if (!toggles.every((t) => t.test(col, i))) continue;
+    if (!toggles.every((t) => passes(t, col, i, s))) continue;
     matches.push(i);
   }
 

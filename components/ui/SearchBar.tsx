@@ -12,6 +12,9 @@ import { ArrowRightIcon, SearchIcon } from "@/components/ui/icons";
 interface SearchBarProps {
   initialValue?: string;
   placeholder?: string;
+  /** On a phone, where the box is narrower (the home page's, beside its
+   *  filters button: 2026-12-01). */
+  phonePlaceholder?: string;
   /** Focus on load - with a mouse/trackpad only (not on phones). */
   autoFocus?: boolean;
   /** "hero": the home page's main element (2026-11-28, owner: "the search
@@ -45,6 +48,7 @@ interface SearchBarProps {
 export function SearchBar({
   initialValue = "",
   placeholder = "Search for a city, region, country or continent",
+  phonePlaceholder,
   autoFocus = false,
   variant = "landing",
   className,
@@ -59,6 +63,15 @@ export function SearchBar({
   const latestQueryRef = useRef("");
   const inputRef = useRef<HTMLInputElement | null>(null);
   const router = useRouter();
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    if (!phonePlaceholder) return;
+    const query = window.matchMedia("(max-width: 639px)");
+    const update = () => setNarrow(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, [phonePlaceholder]);
 
   // Focus on load only with a mouse/trackpad: on a phone, a focused field
   // pops the keyboard up over the page and the browser shifts it to keep
@@ -171,7 +184,7 @@ export function SearchBar({
         ref={inputRef}
         type="text"
         value={value}
-        placeholder={placeholder}
+        placeholder={narrow && phonePlaceholder ? phonePlaceholder : placeholder}
         autoComplete="off"
         onChange={(e) => {
           setHasUserTyped(true);

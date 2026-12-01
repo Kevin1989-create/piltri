@@ -21,7 +21,10 @@ import {
   GROUP_KM,
   finderQuery,
   LANGUAGES,
+  limitOf,
   NEARBY,
+  RANGES,
+  rangeText,
   readFinderState,
   runFinder,
   SIZE_BANDS,
@@ -30,6 +33,7 @@ import {
   type FinderResult,
   type FinderState,
   type SortKey,
+  type Toggle,
   type View,
 } from "@/lib/advancedSearch/finder";
 import { normaliseWeights } from "@/lib/aggregation/scoring";
@@ -72,6 +76,84 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
       <h3 className="text-[11px] uppercase tracking-wide text-ink-500 mb-2.5">{title}</h3>
       <div className="flex flex-wrap gap-1.5">{children}</div>
     </div>
+  );
+}
+
+/** A choice with a limit of your own (2026-12-01, owner): its name to tick,
+ *  the limit, and a line to drag. Greyed until ticked - or dragged, which
+ *  ticks it. */
+function RangeRow({ toggle, active, value, onToggle, onChange }: { toggle: Toggle; active: boolean; value: number; onToggle: () => void; onChange: (v: number) => void }) {
+  const { prefs } = useUnitPreferences();
+  const r = RANGES[toggle.key];
+  return (
+    <div className={cn("w-full rounded-xl border px-3 pt-2 pb-1.5 transition-colors", active ? "border-piltri-amber/50 bg-piltri-amber-tint/50" : "border-surface-border bg-surface")}>
+      <div className="flex items-center justify-between gap-2">
+        <button type="button" onClick={onToggle} aria-pressed={active} className="flex min-w-0 items-center gap-2 text-left text-xs text-ink-900">
+          <span
+            aria-hidden
+            className={cn(
+              "flex h-4 w-4 flex-shrink-0 items-center justify-center rounded border transition-colors",
+              active ? "border-piltri-amber bg-piltri-amber text-white" : "border-ink-300 bg-surface"
+            )}
+          >
+            {active && (
+              <svg viewBox="0 0 24 24" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round">
+                <path d="M5 12.5l4.5 4.5L19 7.5" />
+              </svg>
+            )}
+          </span>
+          <span className={cn("truncate font-medium", !active && "text-ink-500")}>{toggle.label}</span>
+        </button>
+        <button type="button" onClick={onToggle} className={cn("flex-shrink-0 text-xs tabular-nums", active ? "font-medium text-piltri-amber-dark" : "text-ink-300")}>
+          {rangeText(toggle.key, value, prefs)}
+        </button>
+      </div>
+      <input
+        type="range"
+        min={r.min}
+        max={r.max}
+        step={r.step}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        aria-label={`${toggle.label}: limit`}
+        className={cn("mt-1 block w-full cursor-pointer accent-piltri-amber transition-opacity", !active && "opacity-40 grayscale")}
+      />
+    </div>
+  );
+}
+
+/** A group's choices: those with a limit as slider rows, then the plain ones as chips. */
+function ToggleGroup({ toggles, picked, onPick, state, set }: { toggles: Toggle[]; picked: string[]; onPick: (keys: string[]) => void; state: FinderState; set: (patch: Partial<FinderState>) => void }) {
+  const { prefs } = useUnitPreferences();
+  const ranged = toggles.filter((t) => RANGES[t.key]);
+  const plain = toggles.filter((t) => !RANGES[t.key]);
+  return (
+    <>
+      <div className="grid w-full gap-1.5">
+        {ranged.map((t) => (
+          <RangeRow
+            key={t.key}
+            toggle={t}
+            active={picked.includes(t.key)}
+            value={limitOf(t.key, state)!}
+            onToggle={() => onPick(toggle(picked, t.key))}
+            onChange={(v) => {
+              set({ limits: { ...state.limits, [t.key]: v } });
+              if (!picked.includes(t.key)) onPick([...picked, t.key]);
+            }}
+          />
+        ))}
+      </div>
+      {plain.length > 0 && (
+        <div className="mt-1 flex w-full flex-wrap gap-1.5">
+          {plain.map((t) => (
+            <Chip key={t.key} active={picked.includes(t.key)} onClick={() => onPick(toggle(picked, t.key))} hint={t.hint(prefs)}>
+              {t.label}
+            </Chip>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -123,7 +205,6 @@ function CountryPicker({ selected, onAdd }: { selected: string[]; onAdd: (cc: st
 }
 
 function Filters({ state, set }: { state: FinderState; set: (patch: Partial<FinderState>) => void }) {
-  const { prefs } = useUnitPreferences();
   return (
     <div>
       <Group title="Where">
@@ -151,19 +232,11 @@ function Filters({ state, set }: { state: FinderState; set: (patch: Partial<Find
       </Group>
 
       <Group title="Climate">
-        {CLIMATE.filter(available).map((t) => (
-          <Chip key={t.key} active={state.climate.includes(t.key)} onClick={() => set({ climate: toggle(state.climate, t.key) })} hint={t.hint(prefs)}>
-            {t.label}
-          </Chip>
-        ))}
+        <ToggleGroup toggles={CLIMATE.filter(available)} picked={state.climate} onPick={(climate) => set({ climate })} state={state} set={set} />
       </Group>
 
       <Group title="Within reach">
-        {NEARBY.filter(available).map((t) => (
-          <Chip key={t.key} active={state.nearby.includes(t.key)} onClick={() => set({ nearby: toggle(state.nearby, t.key) })} hint={t.hint(prefs)}>
-            {t.label}
-          </Chip>
-        ))}
+        <ToggleGroup toggles={NEARBY.filter(available)} picked={state.nearby} onPick={(nearby) => set({ nearby })} state={state} set={set} />
       </Group>
 
       <Group title="Strong in (score 70+)">
@@ -386,7 +459,7 @@ function SearchContent() {
           ? unfiltered
           : runFinder(table, (key) => columns[key] ?? (() => null), languagesOf, normalised, state),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ready, unfiltered, table, columns, languagesOf, normalised, state.regions, state.countries, state.sizes, state.climate, state.nearby, state.strong, state.languages, state.sort]
+    [ready, unfiltered, table, columns, languagesOf, normalised, state.regions, state.countries, state.sizes, state.climate, state.nearby, state.strong, state.languages, state.limits, state.sort]
   );
   // While a new column downloads, keep showing the last results.
   const last = useRef<FinderResult | null>(null);
@@ -433,8 +506,8 @@ function SearchContent() {
     ...state.regions.map((r) => ({ label: REGION_LABELS[r], remove: () => set({ regions: toggle(state.regions, r) }) })),
     ...state.countries.map((cc) => ({ label: countryName(cc), remove: () => set({ countries: toggle(state.countries, cc) }) })),
     ...SIZE_BANDS.filter((b) => state.sizes.includes(b.key)).map((b) => ({ label: b.label, remove: () => set({ sizes: toggle(state.sizes, b.key) }) })),
-    ...CLIMATE.filter((t) => state.climate.includes(t.key)).map((t) => ({ label: t.label, remove: () => set({ climate: toggle(state.climate, t.key) }) })),
-    ...NEARBY.filter((t) => state.nearby.includes(t.key)).map((t) => ({ label: t.label, remove: () => set({ nearby: toggle(state.nearby, t.key) }) })),
+    ...CLIMATE.filter((t) => state.climate.includes(t.key)).map((t) => ({ label: RANGES[t.key] ? `${t.label} · ${rangeText(t.key, limitOf(t.key, state)!, prefs)}` : t.label, remove: () => set({ climate: toggle(state.climate, t.key) }) })),
+    ...NEARBY.filter((t) => state.nearby.includes(t.key)).map((t) => ({ label: RANGES[t.key] ? `${t.label} · ${rangeText(t.key, limitOf(t.key, state)!, prefs)}` : t.label, remove: () => set({ nearby: toggle(state.nearby, t.key) }) })),
     ...STRONG.filter((s) => state.strong.includes(s.key)).map((s) => ({ label: `Strong ${SECTION_LABELS[s.section]}`, remove: () => set({ strong: toggle(state.strong, s.key) }) })),
     ...state.languages.map((l) => ({ label: l, remove: () => set({ languages: toggle(state.languages, l) }) })),
   ];

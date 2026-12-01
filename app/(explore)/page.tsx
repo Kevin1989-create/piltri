@@ -24,8 +24,8 @@ import { cn } from "@/lib/cn";
 
 /** `short`: what it is in a phone card's one line. */
 const WAYS_IN: { href: string; title: string; text: string; short: string; Icon: ComponentType<SVGProps<SVGSVGElement>>; wide?: boolean }[] = [
-  { href: "/quiz", title: "Take the quiz", text: "Eight silly questions, your best matches.", short: "Eight silly questions, your best matches.", Icon: QuizIcon, wide: true },
-  { href: searchUrl(), title: "Advanced search", text: "Filter by region, size, climate, what's near.", short: "Filter by anything", Icon: FilterIcon },
+  // Advanced search is the filters button beside the search (2026-12-01, owner).
+  { href: "/quiz", title: "Take the quiz", text: "Eight silly questions, your best matches.", short: "8 silly questions", Icon: QuizIcon },
   { href: leaderboardsUrl(), title: "Leaderboards", text: "The best places, fourteen ways.", short: "The best, 14 ways", Icon: TrophyIcon },
   { href: savedUrl(), title: "Saved", text: "The places you keep an eye on.", short: "Places you follow", Icon: HeartIcon },
   { href: SETTINGS_URL, title: "Settings", text: "Your score weights and units.", short: "Weights and units", Icon: CogIcon },
@@ -80,7 +80,20 @@ export default function ExploreLandingPage() {
               Every town on Earth, scored on safety, economy, environment and quality of life.
             </p>
             <div className={cn("mt-[clamp(12px,2.6dvh,28px)] sm:mt-8 max-w-xl", "[@media(max-height:700px)]:sm:mt-4")}>
-              <SearchBar autoFocus variant="hero" placeholder="Search for a place you will call home…" />
+              {/* The search, and beside it the filters - Advanced search
+               *  (2026-12-01, owner: "a visible logo filters"). */}
+              <div className="flex items-stretch gap-2 sm:gap-3">
+                <SearchBar autoFocus variant="hero" placeholder="Search for a place you will call home…" phonePlaceholder="A place to call home…" className="min-w-0 flex-1" />
+                <Link
+                  href={searchUrl()}
+                  aria-label="Advanced search: filter by region, size, climate, what's near"
+                  title="Advanced search"
+                  className="group flex w-[clamp(50px,8.4dvh,68px)] flex-shrink-0 flex-col items-center justify-center gap-0.5 rounded-2xl border border-ink-900/[0.16] bg-surface text-piltri-amber shadow-[0_1px_2px_rgba(30,26,22,0.06),0_14px_36px_-12px_rgba(150,96,15,0.35)] outline-none transition-colors hover:border-piltri-amber/60 hover:bg-piltri-amber-tint focus-visible:ring-2 focus-visible:ring-piltri-amber/40 sm:w-16"
+                >
+                  <FilterIcon aria-hidden className="h-5 w-5 sm:h-6 sm:w-6" />
+                  <span className="text-[10px] font-medium leading-none text-ink-700">Filters</span>
+                </Link>
+              </div>
               <p className="mt-[clamp(6px,1.2dvh,12px)] text-[length:clamp(12px,1.9dvh,14px)] [@media(max-height:760px)_and_(max-width:639px)]:hidden sm:mt-2.5 sm:text-[13px] text-ink-500">{places} towns and cities, free and open data.</p>
             </div>
           </section>
