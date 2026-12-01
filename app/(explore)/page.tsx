@@ -39,10 +39,10 @@ export default function ExploreLandingPage() {
       <div className="relative z-10">
         <NavBar />
       </div>
-      {/* Contour lines either side of the title, mirrored - a frame for a
-       *  centred page (2026-12-01). */}
+      {/* Contour lines either side of the title - two different hills, a
+       *  frame for a centred page (2026-12-01). */}
       <ContourBackdrop className="pointer-events-none absolute right-0 top-14 h-[300px] w-1/2 max-w-[640px] text-piltri-amber/40 sm:h-[460px] lg:top-16 lg:h-[560px]" />
-      <ContourBackdrop className="pointer-events-none absolute left-0 top-14 h-[300px] w-1/2 max-w-[640px] -scale-x-100 text-piltri-amber/40 sm:h-[460px] lg:top-16 lg:h-[560px]" />
+      <ContourBackdrop variant="left" className="pointer-events-none absolute left-0 top-24 h-[300px] w-1/2 max-w-[600px] text-piltri-amber/35 sm:h-[440px] lg:top-28 lg:h-[520px]" />
       {/* A soft light behind the search. */}
       <div aria-hidden className="pointer-events-none absolute left-1/2 top-[38%] h-[420px] w-[min(900px,120vw)] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(255,255,255,0.9),rgba(255,255,255,0))]" />
 
@@ -108,25 +108,25 @@ export default function ExploreLandingPage() {
 
           {/* The three ways in, side by side, centred inside. On a phone they
            *  take the height that's left, so the page fills the screen. */}
-          <nav aria-label="Ways in" className="w-full sm:mt-7 [@media(max-height:700px)]:sm:mt-5">
+          <nav aria-label="Ways in" className="w-full sm:mt-7 sm:max-w-xl [@media(max-height:700px)]:sm:mt-5">
             <ul className="grid grid-cols-3 gap-[clamp(8px,1.4dvh,14px)] sm:gap-4">
               {WAYS_IN.map(({ href, title, text, short, Icon }) => (
                 <li key={href} className="min-w-0">
                   <Link
                     href={href}
                     className={cn(
-                      "group flex h-full flex-col items-center justify-start rounded-2xl border border-ink-900/[0.07] bg-surface/90 px-1.5 py-[clamp(12px,2.4dvh,24px)] text-center shadow-[0_1px_2px_rgba(30,26,22,0.04),0_10px_30px_-18px_rgba(150,96,15,0.35)] backdrop-blur-sm",
-                      "outline-none transition-[border-color,box-shadow,transform] duration-200 sm:px-4 sm:py-5",
+                      "group flex h-full flex-col items-center justify-start rounded-2xl border border-ink-900/[0.07] bg-surface/90 px-1.5 py-[clamp(10px,1.9dvh,18px)] text-center shadow-[0_1px_2px_rgba(30,26,22,0.04),0_10px_30px_-18px_rgba(150,96,15,0.35)] backdrop-blur-sm",
+                      "outline-none transition-[border-color,box-shadow,transform] duration-200 sm:px-3 sm:py-3.5",
                       "hover:-translate-y-0.5 hover:border-piltri-amber/40 hover:shadow-[0_14px_34px_-14px_rgba(150,96,15,0.4)] active:bg-piltri-amber-tint focus-visible:ring-2 focus-visible:ring-piltri-amber/40",
                       "[@media(max-height:700px)]:sm:py-3"
                     )}
                   >
-                    <span className="flex h-[clamp(34px,5.4dvh,44px)] w-[clamp(34px,5.4dvh,44px)] items-center justify-center rounded-xl bg-piltri-amber-tint text-piltri-amber transition-colors group-hover:bg-piltri-amber group-hover:text-white sm:h-11 sm:w-11">
-                      <Icon aria-hidden className="h-5 w-5" />
+                    <span className="flex h-[clamp(30px,4.6dvh,38px)] w-[clamp(30px,4.6dvh,38px)] items-center justify-center rounded-xl bg-piltri-amber-tint text-piltri-amber transition-colors group-hover:bg-piltri-amber group-hover:text-white sm:h-9 sm:w-9">
+                      <Icon aria-hidden className="h-[18px] w-[18px]" />
                     </span>
-                    <span className="mt-[clamp(6px,1.2dvh,12px)] block whitespace-nowrap text-[length:min(clamp(13px,2.05dvh,15.5px),3.7vw)] font-medium leading-tight text-ink-900 sm:mt-3 sm:text-base">{title}</span>
+                    <span className="mt-[clamp(6px,1.2dvh,12px)] block whitespace-nowrap text-[length:min(clamp(13px,2.05dvh,15.5px),3.7vw)] font-medium leading-tight text-ink-900 sm:mt-2 sm:text-[15px]">{title}</span>
                     <span className="mt-1 block min-h-[2.5em] text-[length:min(clamp(11px,1.7dvh,13px),3.2vw)] leading-[1.25] text-ink-500 sm:hidden [@media(max-height:640px)]:hidden">{short}</span>
-                    <span className="mt-1 hidden min-h-[2.75em] text-[13px] leading-snug text-ink-500 sm:block [@media(max-height:640px)]:sm:hidden">{text}</span>
+                    <span className="mt-1 hidden min-h-[2.75em] text-xs leading-snug text-ink-500 sm:block [@media(max-height:640px)]:sm:hidden">{text}</span>
                   </Link>
                 </li>
               ))}
