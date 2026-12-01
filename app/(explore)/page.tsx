@@ -133,13 +133,10 @@ export default function ExploreLandingPage() {
         </div>
       </div>
 
-      <footer className={cn("relative flex-shrink-0 w-full mx-auto pb-3 sm:pb-5 flex items-center justify-center text-[11px] text-ink-500", PAGE_WIDTH, PAGE_GUTTER)}>
+      <footer className={cn("relative flex-shrink-0 w-full mx-auto pb-3 sm:pb-5 flex flex-col items-center gap-1 text-[11px] text-ink-500", PAGE_WIDTH, PAGE_GUTTER)}>
         {/* The sources are on Data & Sources (2026-11-21, owner); Settings
-         *  beside them (2026-12-01, owner). */}
-        <span className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
-          {/* The count, small, beside the links (2026-12-01, owner: it took
-           *  too much room under the search). */}
-          <span className="w-full text-center italic text-ink-300 sm:w-auto">{places} towns and cities, free and open data</span>
+         *  beside them, and the count just below (2026-12-01, owner). */}
+        <span className="flex items-center justify-center gap-4">
           <Link href={sourcesUrl()} className="hover:text-ink-900">
             Data &amp; Sources
           </Link>
@@ -150,6 +147,7 @@ export default function ExploreLandingPage() {
             Privacy
           </Link>
         </span>
+        <span className="italic text-ink-300">{places} towns and cities, free and open data</span>
       </footer>
     </main>
   );
