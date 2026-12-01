@@ -72,7 +72,7 @@ export default function ExploreLandingPage() {
               )}
             >
               Every move starts with a spark - a love, a passion, a dream of somewhere new. Piltri brings what makes it last: the facts.
-              Every town on Earth, scored on safety, economy, environment and quality of life.
+              Every town on Earth, scored on <strong className="font-semibold text-ink-900">Safety</strong>, <strong className="font-semibold text-ink-900">Economy</strong>, <strong className="font-semibold text-ink-900">Environment</strong> and <strong className="font-semibold text-ink-900">Quality of Life</strong>.
             </p>
             <div className={cn("mt-[clamp(14px,3dvh,32px)] w-full text-left sm:mt-8", "[@media(max-height:700px)]:sm:mt-5")}>
               {/* The search, and beside it the filters - Advanced search
