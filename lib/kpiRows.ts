@@ -204,7 +204,7 @@ const CRIME_ROWS: Record<CrimeKind, { label: string; definition: string }> = {
 };
 /** Where a country's police count differently from the definitions above,
  *  and what "national" covers. */
-const CRIME_BY_SOURCE: Record<string, { area: string; definitions?: Partial<Record<CrimeKind, string>> }> = {
+const CRIME_BY_SOURCE: Record<string, { area: string; definitions?: Partial<Record<CrimeKind, string>>; versus?: string }> = {
   FR: { area: "France" },
   US: {
     area: "Reporting US cities",
@@ -246,6 +246,29 @@ const CRIME_BY_SOURCE: Record<string, { area: string; definitions?: Partial<Reco
       vandalism: "Deliberate damage to property - not in Spain's municipal figures.",
     },
   },
+  // Australia (2026-12-01): by state, each beside its own state's rate.
+  "AU-NSW": { area: "New South Wales", versus: "state", definitions: {
+      violent: "Homicides, assaults (domestic violence included), sexual offences and robberies recorded by NSW Police, per 1,000 residents a year.",
+      burglary: "Break-ins into homes recorded by NSW Police, per 1,000 residents a year.",
+      theft: "Thefts other than from shops, homes and vehicles (from people, bicycles...) recorded by NSW Police, per 1,000 residents a year.",
+      vehicle: "Vehicles stolen or broken into, recorded by NSW Police, per 1,000 residents a year.",
+      vandalism: "Property damage and arson recorded by NSW Police, per 1,000 residents a year.",
+    } },
+  "AU-VIC": { area: "Victoria", versus: "state", definitions: {
+      violent: "Homicides, assaults (domestic violence included), sexual offences and robberies recorded by Victoria Police, per 1,000 residents a year.",
+      burglary: "Break-ins into homes recorded by Victoria Police, per 1,000 residents a year.",
+      theft: "Thefts other than from shops, homes and vehicles (from people, bicycles...) recorded by Victoria Police, per 1,000 residents a year.",
+      vehicle: "Vehicles stolen or broken into, recorded by Victoria Police, per 1,000 residents a year.",
+      vandalism: "Property damage and arson recorded by Victoria Police, per 1,000 residents a year.",
+    } },
+  "AU-QLD": { area: "Queensland", versus: "state", definitions: {
+      violent: "Homicides, assaults (domestic violence included), sexual offences and robberies recorded by Queensland Police, per 1,000 residents a year.",
+      burglary: "Break-ins into homes recorded by Queensland Police, per 1,000 residents a year.",
+      theft: "Thefts other than from shops, homes and vehicles (from people, bicycles...) recorded by Queensland Police, per 1,000 residents a year.",
+      vehicle: "Vehicles stolen or broken into, recorded by Queensland Police, per 1,000 residents a year.",
+      vandalism: "Property damage and arson recorded by Queensland Police, per 1,000 residents a year.",
+    } },
+  AU: { area: "Its state" },
   GB: {
     area: "England and Wales",
     definitions: {
@@ -279,7 +302,8 @@ function crimeRows(countryCode: string, s: CityExploreData["safetyStability"]): 
     if (rate == null || nat == null) return missing(label, "city", about);
     if (rate === CRIME_TOO_FEW) return neutral(label, "Too few to publish", "city", { ...about, definition: about.definition + " Too few were recorded here for the figure to be published." });
     const pct = Math.round((rate / nat) * 100);
-    const row = scored(label, pct, `${num(rate, 1)} per 1,000`, "city", SCALES.crimeVsNational, (n) => `${num(n)}% of the national rate`, about, `(${num(rate / nat, 1)}× national)`);
+    const versus = bySource?.versus ?? "national";
+    const row = scored(label, pct, `${num(rate, 1)} per 1,000`, "city", SCALES.crimeVsNational, (n) => `${num(n)}% of the ${versus} rate`, about, `(${num(rate / nat, 1)}× ${versus})`);
     return s.crimeArea ? { ...row, note: `For ${s.crimeArea}` } : row;
   });
 }

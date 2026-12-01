@@ -779,6 +779,165 @@ async function loadSpain(): Promise<{ byMunicipality: Record<string, (number | n
   });
 }
 
+// ---- Australia ------------------------------------------------------------
+
+/**
+ * Australia: each state's own figures, by local government area (council),
+ * per residents of the ABS's estimated resident population of 2025 (CC BY
+ * 4.0) - and, recording differing between states, beside the state's own
+ * rate rather than the country's. The last three years:
+ *   - New South Wales: BOCSAR, recorded criminal incidents by LGA and month
+ *     (CC BY 4.0).
+ *   - Victoria: the Crime Statistics Agency, offences recorded by LGA, years
+ *     ending June (CC BY 4.0).
+ *   - Queensland: Queensland Police, reported offences by LGA and month
+ *     (CC BY 4.0).
+ * A town has its council's figures, named ("For Brisbane").
+ */
+const AU_ERP = "https://data.api.abs.gov.au/rest/data/ABS,ERP_COMP_LGA2025,1.0.0/all?startPeriod=2025&format=csvfilewithlabels";
+const AU_NSW = "https://bocsarblob.blob.core.windows.net/bocsar-open-data/RCI_offencebymonth.xlsm";
+const AU_VIC = "https://files.crimestatistics.vic.gov.au/2026-09/Data_Tables_LGA_Recorded_Offences_Year_Ending_June_2026.xlsx";
+const AU_QLD = "https://open-crime-data.s3-ap-southeast-2.amazonaws.com/Crime%20Statistics/LGA_Reported_Offences_Number.csv";
+/** ABS LGA codes start with the state's digit. */
+export const AU_STATES: Record<string, { key: string; name: string }> = {
+  "1": { key: "AU-NSW", name: "New South Wales" },
+  "2": { key: "AU-VIC", name: "Victoria" },
+  "3": { key: "AU-QLD", name: "Queensland" },
+};
+/** New South Wales: "category|subcategory", or "category|*" for all of it. */
+const AU_NSW_KINDS: Record<(typeof CRIME_KINDS)[number], string[]> = {
+  violent: ["Homicide|Murder *", "Homicide|Manslaughter *", "Assault|*", "Sexual offences|*", "Robbery|*"],
+  burglary: ["Theft|Break and enter dwelling"],
+  theft: ["Theft|Steal from person", "Theft|Other theft"],
+  vehicle: ["Theft|Motor vehicle theft", "Theft|Steal from motor vehicle"],
+  vandalism: ["Malicious damage to property|*", "Arson|*"],
+};
+/** Victoria: by offence subgroup code (its first characters). */
+const AU_VIC_KINDS: Record<(typeof CRIME_KINDS)[number], string[]> = {
+  violent: ["A10", "A2", "A30", "A5"],
+  burglary: ["B311", "B321"],
+  theft: ["B44", "B49"],
+  vehicle: ["B41", "B42"],
+  vandalism: ["B21", "B22", "B11"],
+};
+const AU_QLD_KINDS: Record<(typeof CRIME_KINDS)[number], string[]> = {
+  violent: ["Homicide (Murder)", "Other Homicide", "Attempted Murder", "Assault", "Sexual Offences", "Robbery"],
+  burglary: ["Unlawful Entry With Intent - Dwelling", "Unlawful Entry Without Violence - Dwelling", "Unlawful Entry With Violence - Dwelling"],
+  theft: ["Other Stealing"],
+  vehicle: ["Unlawful Use of Motor Vehicle", "Vehicles (steal from/enter with intent)"],
+  vandalism: ["Other Property Damage", "Arson"],
+};
+
+/** "Brisbane City Council", "Bayside (NSW)", " Banyule" -> "brisbane", "bayside", "banyule". */
+export const auLga = (name: string) =>
+  usPlain(
+    name
+      .replace(/\([^)]*\)/g, "")
+      .replace(/\s+(city|shire|regional|aboriginal shire|town|municipal|borough|rural city|island)?\s*council\s*$/i, "")
+      .replace(/^city of /i, "")
+      .replace(/-/g, " ")
+  );
+
+async function auXlsx(file: string, sheet: string): Promise<string[][]> {
+  const con = await (await DuckDBInstance.create(":memory:")).connect();
+  await con.run("INSTALL excel; LOAD excel;");
+  const xlsx = file.split(path.sep).join("/");
+  return (await con.runAndReadAll(`SELECT * FROM read_xlsx('${xlsx}', sheet='${sheet}', all_varchar=true, header=false)`)).getRowsJS() as string[][];
+}
+
+async function loadAustralia(): Promise<{
+  byLga: Record<string, (number | null)[]>;
+  residents: Record<string, { code: string; name: string; people: number }>;
+  national: Record<string, (number | null)[]>;
+  years: Record<string, string>;
+}> {
+  return cached("crime-au-v2-2026-06", async () => {
+    // Residents by council: "1|albury" -> its code, name and people.
+    const residents: Record<string, { code: string; name: string; people: number }> = {};
+    const erp = readFileSync(await downloadOnce(AU_ERP, "abs/erp-lga-2025.csv"), "utf8").split(/\r?\n/);
+    const head = erp[0].split(",");
+    const at = { comp: head.indexOf("POP_COMP"), region: head.indexOf("REGION"), name: head.indexOf("Region"), value: head.indexOf("OBS_VALUE") };
+    for (const line of erp.slice(1)) {
+      const c = (line.match(/("[^"]*"|[^,]*)(,|$)/g) ?? []).map((v) => v.replace(/,$/, "").replace(/^"|"$/g, ""));
+      if (c[at.comp] !== "10" || !/^\d{5}$/.test(c[at.region] ?? "")) continue;
+      residents[`${c[at.region][0]}|${auLga(c[at.name])}`] = { code: c[at.region], name: c[at.name].replace(/ \([^)]*\)$/, ""), people: Number(c[at.value]) };
+    }
+    // Crimes over the three years, per kind, by "state|council".
+    const counts = new Map<string, number[]>();
+    const add = (key: string, k: number, n: number) => {
+      if (!counts.has(key)) counts.set(key, CRIME_KINDS.map(() => 0));
+      counts.get(key)![k] += n;
+    };
+    const years: Record<string, string> = {};
+    const monthName = (serial: number) => new Date((serial - 25569) * 864e5).toLocaleString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" });
+
+    // New South Wales: the last 36 monthly columns.
+    const nsw = await auXlsx(await downloadOnce(AU_NSW, "au/nsw-rci-offencebymonth.xlsx"), "Data");
+    let last = nsw[0].length - 1;
+    while (!nsw[0][last]) last--;
+    years["1"] = `${monthName(Number(nsw[0][last - 35]))} - ${monthName(Number(nsw[0][last]))}`;
+    for (const row of nsw.slice(1)) {
+      const k = CRIME_KINDS.findIndex((kind) => AU_NSW_KINDS[kind].some((p) => p === `${row[1]}|${row[2] ?? ""}` || p === `${row[1]}|*`));
+      if (k < 0) continue;
+      let n = 0;
+      for (let col = last - 35; col <= last; col++) n += Number(row[col]) || 0;
+      add(`1|${auLga(row[0])}`, k, n);
+    }
+
+    // Victoria: the last three years ending June, from Table 02.
+    const vic = await auXlsx(await downloadOnce(AU_VIC, "au/vic-lga-recorded-offences-2026-06.xlsx"), "Table 02");
+    const vh = vic[0];
+    const vc = { year: vh.indexOf("Year"), lga: vh.indexOf("Local Government Area"), group: vh.indexOf("Offence Subgroup"), count: vh.indexOf("Offence Count") };
+    const latest = Math.max(...vic.slice(1).map((r) => Number(r[vc.year]) || 0));
+    years["2"] = `Jul ${latest - 3} - Jun ${latest}`;
+    for (const row of vic.slice(1)) {
+      if (Number(row[vc.year]) <= latest - 3) continue;
+      const code = row[vc.group]?.split(" ")[0] ?? "";
+      const k = CRIME_KINDS.findIndex((kind) => AU_VIC_KINDS[kind].some((p) => code.startsWith(p)));
+      if (k >= 0) add(`2|${auLga(row[vc.lga])}`, k, Number(row[vc.count]) || 0);
+    }
+
+    // Queensland: the last 36 months of each council.
+    const qld = readFileSync(await downloadOnce(AU_QLD, "au/qld-lga-reported-offences.csv"), "utf8").split(/\r?\n/).filter(Boolean);
+    const qh = qld[0].split(",").map((h) => h.replace(/"/g, ""));
+    const qcols = CRIME_KINDS.map((kind) => AU_QLD_KINDS[kind].map((name) => qh.indexOf(name)).filter((i) => i >= 0));
+    const byCouncil = new Map<string, string[][]>();
+    for (const line of qld.slice(1)) {
+      const c = line.split(",").map((v) => v.replace(/"/g, ""));
+      if (!byCouncil.has(c[0])) byCouncil.set(c[0], []);
+      byCouncil.get(c[0])!.push(c);
+    }
+    const qldMonth = (s: string) => s.replace(/^([A-Z])([A-Z]{2})(\d{2})$/, (_, a, b, y) => `${a}${b.toLowerCase()} 20${y}`);
+    for (const [council, rows] of byCouncil) {
+      const recent = rows.slice(-36);
+      years["3"] ??= `${qldMonth(recent[0][1])} - ${qldMonth(recent[recent.length - 1][1])}`;
+      qcols.forEach((cols, k) => add(`3|${auLga(council)}`, k, recent.reduce((s, r) => s + cols.reduce((s2, i) => s2 + (Number(r[i]) || 0), 0), 0)));
+    }
+
+    // Rates per 1,000 a year; each state's from all its councils with residents.
+    const byLga: Record<string, (number | null)[]> = {};
+    const stateCrimes: Record<string, number[]> = {};
+    const statePeople: Record<string, number> = {};
+    const unmatched: string[] = [];
+    for (const [key, n] of counts) {
+      const r = residents[key];
+      if (!r || r.people < 1) {
+        unmatched.push(key);
+        continue;
+      }
+      byLga[key] = n.map((c) => Math.round((c / 3 / r.people) * 1000 * 100) / 100);
+      const state = key[0];
+      stateCrimes[state] = (stateCrimes[state] ?? CRIME_KINDS.map(() => 0)).map((s, k) => s + n[k]);
+      statePeople[state] = (statePeople[state] ?? 0) + r.people;
+    }
+    const national: Record<string, (number | null)[]> = {};
+    for (const state of Object.keys(stateCrimes)) national[state] = stateCrimes[state].map((c) => Math.round((c / 3 / statePeople[state]) * 1000 * 100) / 100);
+    log("crime", `Australia: ${Object.keys(byLga).length} councils, unmatched: ${unmatched.join(", ") || "none"}`);
+    log("crime", `Australia, states per 1,000: ${Object.entries(national).map(([s, r]) => `${AU_STATES[s].name} ${r.join("/")}`).join("; ")}`);
+    return { byLga, residents, national, years };
+  });
+}
+
 /** Ray casting over a GeoJSON-style multipolygon ([lng, lat] rings, holes after the outer one). */
 export function inside(lng: number, lat: number, polygons: number[][][][]): boolean {
   let hit = false;
@@ -835,7 +994,7 @@ export async function sampleCrime(
   /** The place's outline (its border, or its built-up area), if any. */
   outlineOf: (i: number) => EncodedBoundary | null
 ): Promise<(PlaceCrime | null)[]> {
-  return cached(`crime-v18-${pointsKey(places)}`, async () => {
+  return cached(`crime-v21-${pointsKey(places)}`, async () => {
     // Each place's official local code (GeoNames admin4: the INSEE commune code in France).
     const admin4 = new Map<number, string>();
     const nlMunicipality = new Map<number, string>();
@@ -844,10 +1003,17 @@ export async function sampleCrime(
     const stateNames = new Map<string, string>();
     const provinceNames = new Map<string, string>();
     const caNames = new Map<number, { province: string; names: string[] }>();
+    // Australia: GeoNames' admin2 is the ABS council (LGA) code; its name too.
+    const auCouncil = new Map<number, string>();
+    const auCouncilNames = new Map<string, string>();
     for (const line of readFileSync(path.join(RAW_DIR, "admin1CodesASCII.txt"), "utf8").split("\n")) {
       const [code, name] = line.split("\t");
       if (code?.startsWith("US.")) stateNames.set(code.slice(3), usPlain(name));
       if (code?.startsWith("CA.")) provinceNames.set(code.slice(3), usPlain(name));
+    }
+    for (const line of readFileSync(await downloadOnce("https://download.geonames.org/export/dump/admin2Codes.txt", "admin2Codes.txt"), "utf8").split("\n")) {
+      const [code, name] = line.split("\t");
+      if (code?.startsWith("AU.")) auCouncilNames.set(code.split(".")[2], name);
     }
     for (const line of readFileSync(path.join(WORK_DIR, "geonames", "cities1000.txt"), "utf8").split("\n")) {
       const c = line.split("\t");
@@ -856,6 +1022,7 @@ export async function sampleCrime(
       if (c[8] === "NL" && c[11]) nlMunicipality.set(Number(c[0]), `GM${c[11]}`);
       // Spain: GeoNames' admin3 is INE's municipality code.
       if (c[8] === "ES" && /^\d{5}$/.test(c[12] ?? "")) esMunicipality.set(Number(c[0]), c[12]);
+      if (c[8] === "AU" && /^\d{5}$/.test(c[11] ?? "")) auCouncil.set(Number(c[0]), c[11]);
       if (c[8] === "CA" && provinceNames.has(c[10])) caNames.set(Number(c[0]), { province: provinceNames.get(c[10])!, names: [...new Set([c[1], c[2]].map(usPlain))] });
       if (c[8] === "US" && stateNames.has(c[10])) usNames.set(Number(c[0]), { state: stateNames.get(c[10])!, names: [...new Set([c[1], c[2]].map(usPlain))] });
     }
@@ -872,6 +1039,8 @@ export async function sampleCrime(
       if (code && (esMain.get(code) == null || p.population > places[esMain.get(code)!].population)) esMain.set(code, i);
     });
     const ca = places.some((p) => p.countryCode === "CA") ? await loadCanada() : null;
+    const au = places.some((p) => p.countryCode === "AU") ? await loadAustralia() : null;
+    const auByCode = new Map(Object.entries(au?.residents ?? {}).map(([key, r]) => [r.code, key]));
     // A Canadian town's police service: same province, same name (hyphens
     // as spaces - "St. Hyacinthe" is "Saint-Hyacinthe"; "Halifax
     // Metropolitan Area" is Halifax); the largest place of that name.
@@ -956,6 +1125,20 @@ export async function sampleCrime(
     }
     let found = 0;
     const out = places.map((p, i) => {
+      if (au && p.countryCode === "AU") {
+        const code = auCouncil.get(p.geonameId);
+        if (!code) return null;
+        const key = auByCode.get(code) ?? `${code[0]}|${auLga(auCouncilNames.get(code) ?? "")}`;
+        const rates = au.byLga[key];
+        const state = AU_STATES[key[0]];
+        if (!rates || !state) return null;
+        // A city far bigger than its council (Melbourne: the City of
+        // Melbourne, its centre) would get its centre's rates: none.
+        if (p.population > 2.5 * au.residents[key].people) return null;
+        found++;
+        const council = au.residents[key].name;
+        return { rates, national: au.national[key[0]], years: au.years[key[0]], source: state.key, ...(usPlain(council) === usPlain(p.cityName) ? {} : { area: council }) };
+      }
       if (ca && p.countryCode === "CA") {
         const own = caKeyOf.get(i);
         const key = own ?? caRegionalOf.get(i);

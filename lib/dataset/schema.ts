@@ -298,8 +298,11 @@ export const CRIME_SOURCES: Record<string, string> = {
   NL: "Statistics Netherlands (CBS) - crimes registered by the police, by municipality, tables 83648NED and 83651NED (CC BY 4.0)",
   CA: "Statistics Canada - incidents reported by each municipal police service, tables 35-10-0177 to 35-10-0185 (Statistics Canada Open Licence)",
   ES: "Spain's Interior Ministry, Balance de Criminalidad - offences known in each municipality of 20,000+ residents; residents from INE's municipal register",
+  "AU-NSW": "NSW Bureau of Crime Statistics and Research (BOCSAR) - criminal incidents recorded by NSW Police, by local government area (CC BY 4.0); residents from the ABS's estimates (CC BY 4.0)",
+  "AU-VIC": "Crime Statistics Agency Victoria - offences recorded by Victoria Police, by local government area (CC BY 4.0); residents from the ABS's estimates (CC BY 4.0)",
+  "AU-QLD": "Queensland Police Service - offences reported, by local government area (CC BY 4.0); residents from the ABS's estimates (CC BY 4.0)",
 };
-export const CRIME_COUNTRIES: Record<string, string> = { FR: "FR", GP: "FR", MQ: "FR", GF: "FR", RE: "FR", YT: "FR", GB: "GB", US: "US", NL: "NL", CA: "CA", ES: "ES" };
+export const CRIME_COUNTRIES: Record<string, string> = { FR: "FR", GP: "FR", MQ: "FR", GF: "FR", RE: "FR", YT: "FR", GB: "GB", US: "US", NL: "NL", CA: "CA", ES: "ES", AU: "AU" };
 
 export interface CityRecord {
   id: string;
