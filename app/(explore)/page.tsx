@@ -61,7 +61,8 @@ export default function ExploreLandingPage() {
                 "[@media(max-height:700px)]:sm:text-5xl"
               )}
             >
-              Find your <span className="text-piltri-amber">Piltri.</span>
+              {/* Coloured as the logo: "Pil" ink, "tri" amber (2026-12-01, owner). */}
+              Find your Pil<span className="text-piltri-amber">tri</span>.
             </h1>
             {/* 2026-11-22, owner: "To move we need sparks, love, passions...
              *  and also facts". */}
@@ -108,25 +109,25 @@ export default function ExploreLandingPage() {
 
           {/* The three ways in, side by side, centred inside. On a phone they
            *  take the height that's left, so the page fills the screen. */}
-          <nav aria-label="Ways in" className="w-full sm:mt-7 sm:max-w-xl [@media(max-height:700px)]:sm:mt-5">
+          <nav aria-label="Ways in" className="w-full max-w-[20rem] sm:mt-7 sm:max-w-md [@media(max-height:700px)]:sm:mt-5">
             <ul className="grid grid-cols-3 gap-[clamp(8px,1.4dvh,14px)] sm:gap-4">
               {WAYS_IN.map(({ href, title, text, short, Icon }) => (
                 <li key={href} className="min-w-0">
                   <Link
                     href={href}
                     className={cn(
-                      "group flex h-full flex-col items-center justify-start rounded-2xl border border-ink-900/[0.07] bg-surface/90 px-1.5 py-[clamp(10px,1.9dvh,18px)] text-center shadow-[0_1px_2px_rgba(30,26,22,0.04),0_10px_30px_-18px_rgba(150,96,15,0.35)] backdrop-blur-sm",
-                      "outline-none transition-[border-color,box-shadow,transform] duration-200 sm:px-3 sm:py-3.5",
+                      "group flex h-full flex-col items-center justify-start rounded-2xl border border-ink-900/[0.07] bg-surface/90 px-1.5 py-[clamp(8px,1.5dvh,14px)] text-center shadow-[0_1px_2px_rgba(30,26,22,0.04),0_10px_30px_-18px_rgba(150,96,15,0.35)] backdrop-blur-sm",
+                      "outline-none transition-[border-color,box-shadow,transform] duration-200 sm:px-2.5 sm:py-3",
                       "hover:-translate-y-0.5 hover:border-piltri-amber/40 hover:shadow-[0_14px_34px_-14px_rgba(150,96,15,0.4)] active:bg-piltri-amber-tint focus-visible:ring-2 focus-visible:ring-piltri-amber/40",
                       "[@media(max-height:700px)]:sm:py-3"
                     )}
                   >
-                    <span className="flex h-[clamp(30px,4.6dvh,38px)] w-[clamp(30px,4.6dvh,38px)] items-center justify-center rounded-xl bg-piltri-amber-tint text-piltri-amber transition-colors group-hover:bg-piltri-amber group-hover:text-white sm:h-9 sm:w-9">
-                      <Icon aria-hidden className="h-[18px] w-[18px]" />
+                    <span className="flex h-[clamp(26px,3.9dvh,32px)] w-[clamp(26px,3.9dvh,32px)] items-center justify-center rounded-lg bg-piltri-amber-tint text-piltri-amber transition-colors group-hover:bg-piltri-amber group-hover:text-white sm:h-8 sm:w-8">
+                      <Icon aria-hidden className="h-4 w-4" />
                     </span>
-                    <span className="mt-[clamp(6px,1.2dvh,12px)] block whitespace-nowrap text-[length:min(clamp(13px,2.05dvh,15.5px),3.7vw)] font-medium leading-tight text-ink-900 sm:mt-2 sm:text-[15px]">{title}</span>
-                    <span className="mt-1 block min-h-[2.5em] text-[length:min(clamp(11px,1.7dvh,13px),3.2vw)] leading-[1.25] text-ink-500 sm:hidden [@media(max-height:640px)]:hidden">{short}</span>
-                    <span className="mt-1 hidden min-h-[2.75em] text-xs leading-snug text-ink-500 sm:block [@media(max-height:640px)]:sm:hidden">{text}</span>
+                    <span className="mt-[clamp(5px,1dvh,9px)] block whitespace-nowrap text-[length:min(clamp(12.5px,1.9dvh,14px),3.5vw)] font-medium leading-tight text-ink-900 sm:mt-1.5 sm:text-sm">{title}</span>
+                    <span className="mt-1 block min-h-[2.5em] text-[length:min(clamp(10.5px,1.6dvh,12px),3vw)] leading-[1.25] text-ink-500 sm:hidden [@media(max-height:640px)]:hidden">{short}</span>
+                    <span className="mt-0.5 hidden min-h-[2.75em] text-[11.5px] leading-snug text-ink-500 sm:block [@media(max-height:640px)]:sm:hidden">{text}</span>
                   </Link>
                 </li>
               ))}
