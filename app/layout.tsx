@@ -24,7 +24,7 @@ export const metadata: Metadata = {
  *  name, titles and figures that speak; Figtree, a clean friendly sans,
  *  for everything you read and press. Served from the site itself (no
  *  request to Google), each as a CSS variable the styles use. */
-const serif = Fraunces({ subsets: ["latin", "latin-ext"], axes: ["opsz", "SOFT"], variable: "--font-serif", display: "swap" });
+const serif = Fraunces({ subsets: ["latin", "latin-ext"], axes: ["opsz", "SOFT"], style: ["normal", "italic"], variable: "--font-serif", display: "swap" });
 const sans = Figtree({ subsets: ["latin", "latin-ext"], variable: "--font-sans", display: "swap" });
 
 export const viewport: Viewport = {

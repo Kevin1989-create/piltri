@@ -6,6 +6,7 @@ import { DailyPicks } from "@/components/ui/DailyPicks";
 import { ContourBackdrop } from "@/components/ui/ContourBackdrop";
 import { PAGE_GUTTER, PAGE_WIDTH } from "@/components/ui/PageShell";
 import { FilterIcon, HeartIcon, QuizIcon, TrophyIcon } from "@/components/ui/icons";
+import { manifest } from "@/lib/dataset/files";
 import { leaderboardsUrl, savedUrl, searchUrl, SETTINGS_URL, sourcesUrl } from "@/lib/urls";
 import { cn } from "@/lib/cn";
 
@@ -51,29 +52,46 @@ export default function ExploreLandingPage() {
           PAGE_GUTTER
         )}
       >
-        <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col items-center justify-evenly text-center sm:flex-none sm:justify-start">
-          <section className="w-full">
+        <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col items-center text-center sm:flex-none">
+          {/* The hero - the name, the promise, the search - first: on a phone
+           *  it takes the room left by the places and ways in below, and sits
+           *  in its middle (2026-12-02, owner: "Find your Piltri, intro +
+           *  search bar and filter as priority"). */}
+          <section className="flex w-full flex-1 flex-col justify-center sm:flex-none">
             <h1
               className={cn(
-                "font-serif text-[length:clamp(34px,7dvh,58px)] leading-[1] tracking-[-0.015em] text-ink-900 sm:text-6xl xl:text-7xl",
+                "font-serif text-[length:min(clamp(38px,7.6dvh,62px),14vw)] leading-[0.98] tracking-[-0.015em] text-ink-900 sm:text-6xl xl:text-7xl",
                 "[@media(max-height:700px)]:sm:text-5xl"
               )}
             >
               {/* Coloured as the logo: "Pil" ink, "tri" amber (2026-12-01, owner). */}
               Find your Pil<span className="text-piltri-amber">tri.</span>
             </h1>
-            {/* 2026-11-22, owner: "To move we need sparks, love, passions...
-             *  and also facts". */}
-            <p
+            {/* The spark, as a quote (2026-12-02, owner: "a quote style? Or
+             *  italic? ... surprise me") - the serif's italic, amber marks -
+             *  then the facts in plain type, the number first. */}
+            <blockquote
               className={cn(
-                "mx-auto mt-[clamp(8px,1.8dvh,20px)] max-w-xl text-balance text-[length:min(clamp(13px,2.15dvh,17px),4.2vw)] leading-snug text-ink-700 sm:mt-5 sm:text-lg sm:leading-relaxed",
-                "[@media(max-height:700px)]:sm:mt-3 [@media(max-height:700px)]:sm:text-base"
+                "mx-auto mt-[clamp(12px,2.4dvh,24px)] max-w-xl text-balance font-serif text-[length:min(clamp(16px,2.5dvh,21px),4.8vw)] italic leading-snug text-ink-700 sm:mt-6 sm:text-[22px]",
+                "[@media(max-height:700px)]:sm:mt-3 [@media(max-height:700px)]:sm:text-lg"
               )}
             >
-              Every move starts with a spark - a love, a passion, a dream of somewhere new. Piltri brings what makes it last: the facts.
-              Every town on Earth, scored on <strong className="font-semibold text-ink-900">Safety</strong>, <strong className="font-semibold text-ink-900">Economy</strong>, <strong className="font-semibold text-ink-900">Environment</strong> and <strong className="font-semibold text-ink-900">Quality of Life</strong>.
+              <span aria-hidden className="mr-0.5 not-italic text-piltri-amber">“</span>
+              Every move starts with a spark – a love, a passion, a dream of somewhere new. Piltri brings what makes it last: the facts.
+              <span aria-hidden className="ml-0.5 not-italic text-piltri-amber">”</span>
+            </blockquote>
+            <p
+              className={cn(
+                "mx-auto mt-[clamp(8px,1.5dvh,14px)] max-w-xl text-balance text-[length:min(clamp(12.5px,1.95dvh,15px),3.7vw)] leading-snug text-ink-500 sm:mt-4 sm:text-[15px]",
+                "[@media(max-height:700px)]:sm:mt-2"
+              )}
+            >
+              {/* The number in place of "Every town" (2026-12-02, owner). */}
+              <strong className="font-semibold text-ink-900 tabular-nums">{manifest.cityCount.toLocaleString("en-GB")}</strong> towns and cities, scored on{" "}
+              <strong className="font-semibold text-ink-900">Safety</strong>, <strong className="font-semibold text-ink-900">Economy</strong>,{" "}
+              <strong className="font-semibold text-ink-900">Environment</strong> and <strong className="font-semibold text-ink-900">Quality of Life</strong>.
             </p>
-            <div className={cn("mt-[clamp(14px,3dvh,32px)] w-full text-left sm:mt-8", "[@media(max-height:700px)]:sm:mt-5")}>
+            <div className={cn("mt-[clamp(16px,3.2dvh,32px)] w-full text-left sm:mt-8", "[@media(max-height:700px)]:sm:mt-5")}>
               {/* The search, and beside it the filters - Advanced search
                *  (2026-12-01, owner: "a visible logo filters"). */}
               <div className="flex items-stretch gap-2 sm:gap-3">
@@ -91,17 +109,19 @@ export default function ExploreLandingPage() {
             </div>
           </section>
 
-          {/* Today's places: one line, centred exactly (2026-12-02, owner: "to
-           *  the perfection") - the label and as many places as fit; the line
-           *  is one chip high, so the ones that would wrap stay out of sight. */}
-          <div className="flex h-[30px] w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-6 overflow-hidden sm:mt-9 [@media(max-height:700px)]:sm:mt-6">
-            <span className="mr-1.5 whitespace-nowrap text-[length:clamp(12.5px,2dvh,15px)] text-ink-500 sm:text-sm">Today, let&apos;s try</span>
-            <DailyPicks chipClassName="whitespace-nowrap rounded-full border border-ink-900/10 bg-surface px-3 py-1 text-[13px] leading-5 text-ink-900 transition-colors hover:border-piltri-amber hover:text-piltri-amber-dark" />
-          </div>
+          {/* Below the hero, compact: today's places, then the ways in. */}
+          <div className="flex w-full flex-col items-center gap-[clamp(12px,2.2dvh,20px)] sm:mt-9 sm:gap-7 [@media(max-height:700px)]:sm:mt-6 [@media(max-height:700px)]:sm:gap-5">
+            {/* Today's places: one line, centred exactly (2026-12-02, owner:
+             *  "to the perfection") - the label and as many places as fit;
+             *  the line is one chip high, so the ones that would wrap stay
+             *  out of sight. */}
+            <div className="flex h-[30px] w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-6 overflow-hidden">
+              <span className="mr-1.5 whitespace-nowrap text-[length:clamp(12.5px,2dvh,15px)] text-ink-500 sm:text-sm">Today, let&apos;s try</span>
+              <DailyPicks chipClassName="whitespace-nowrap rounded-full border border-ink-900/10 bg-surface px-3 py-1 text-[13px] leading-5 text-ink-900 transition-colors hover:border-piltri-amber hover:text-piltri-amber-dark" />
+            </div>
 
-          {/* The three ways in, side by side, centred inside. On a phone they
-           *  take the height that's left, so the page fills the screen. */}
-          <nav aria-label="Ways in" className="w-full sm:mt-7 sm:max-w-md [@media(max-height:700px)]:sm:mt-5">
+            {/* The three ways in, side by side, centred inside. */}
+            <nav aria-label="Ways in" className="w-full sm:max-w-md">
             <ul className="grid grid-cols-3 gap-[clamp(8px,1.4dvh,14px)] sm:gap-4">
               {WAYS_IN.map(({ href, title, text, short, Icon }) => (
                 <li key={href} className="min-w-0">
@@ -125,6 +145,7 @@ export default function ExploreLandingPage() {
               ))}
             </ul>
           </nav>
+          </div>
         </div>
       </div>
 
