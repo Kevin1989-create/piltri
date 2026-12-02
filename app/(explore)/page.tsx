@@ -91,20 +91,17 @@ export default function ExploreLandingPage() {
             </div>
           </section>
 
-          {/* Today's places: centred on one line - it scrolls sideways
-           *  when longer than the screen, rather than wrap. */}
-          <div className="flex w-full min-w-0 items-center justify-center gap-3 sm:mt-9 [@media(max-height:700px)]:sm:mt-6">
-            <span className="flex-shrink-0 text-[length:clamp(12.5px,2dvh,15px)] text-ink-500 sm:text-sm">Today, let&apos;s try</span>
-            <div className="no-scrollbar min-w-0 overflow-x-auto [mask-image:linear-gradient(to_right,black_88%,transparent)]">
-              <div className="flex w-max flex-nowrap gap-1.5 pr-6">
-                <DailyPicks chipClassName="flex-shrink-0 whitespace-nowrap rounded-full border border-ink-900/10 bg-surface px-3 py-1 text-[13px] text-ink-900 transition-colors hover:border-piltri-amber hover:text-piltri-amber-dark" />
-              </div>
-            </div>
+          {/* Today's places: one line, centred exactly (2026-12-02, owner: "to
+           *  the perfection") - the label and as many places as fit; the line
+           *  is one chip high, so the ones that would wrap stay out of sight. */}
+          <div className="flex h-[30px] w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-6 overflow-hidden sm:mt-9 [@media(max-height:700px)]:sm:mt-6">
+            <span className="mr-1.5 whitespace-nowrap text-[length:clamp(12.5px,2dvh,15px)] text-ink-500 sm:text-sm">Today, let&apos;s try</span>
+            <DailyPicks chipClassName="whitespace-nowrap rounded-full border border-ink-900/10 bg-surface px-3 py-1 text-[13px] leading-5 text-ink-900 transition-colors hover:border-piltri-amber hover:text-piltri-amber-dark" />
           </div>
 
           {/* The three ways in, side by side, centred inside. On a phone they
            *  take the height that's left, so the page fills the screen. */}
-          <nav aria-label="Ways in" className="w-full max-w-[20rem] sm:mt-7 sm:max-w-md [@media(max-height:700px)]:sm:mt-5">
+          <nav aria-label="Ways in" className="w-full sm:mt-7 sm:max-w-md [@media(max-height:700px)]:sm:mt-5">
             <ul className="grid grid-cols-3 gap-[clamp(8px,1.4dvh,14px)] sm:gap-4">
               {WAYS_IN.map(({ href, title, text, short, Icon }) => (
                 <li key={href} className="min-w-0">
