@@ -77,7 +77,7 @@ export default function ExploreLandingPage() {
               )}
             >
               <span aria-hidden className="mr-0.5 not-italic text-piltri-amber">“</span>
-              Every move starts with a spark – a love, a passion, a dream of somewhere new. Piltri brings what makes it last: the facts.
+              Every move starts with a spark – a love, a passion, a dream of somewhere new. Piltri helps you find where it can last.
               <span aria-hidden className="ml-0.5 not-italic text-piltri-amber">”</span>
             </blockquote>
             <p
