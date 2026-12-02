@@ -35,7 +35,10 @@ export default function ExploreLandingPage() {
   return (
     <main className="fixed inset-0 overflow-hidden overscroll-none flex flex-col bg-surface-muted">
       {/* Above the contour lines: they never draw over the white bar. */}
-      <div className="relative z-10">
+      {/* On phones the bar lies over the page's top (its height varies
+       *  with the width), so the search's place is measured from the top of
+       *  the screen. */}
+      <div className="relative z-10 max-sm:absolute max-sm:inset-x-0 max-sm:top-0">
         <NavBar />
       </div>
       {/* Contour lines either side of the title - two different hills, a
@@ -47,7 +50,7 @@ export default function ExploreLandingPage() {
 
       <div
         className={cn(
-          "relative flex-1 min-h-0 w-full mx-auto flex flex-col pt-[clamp(14px,3.2dvh,36px)] pb-[clamp(12px,2.4dvh,24px)] sm:justify-center sm:pt-6 sm:pb-6",
+          "relative flex-1 min-h-0 w-full mx-auto flex flex-col pb-[clamp(12px,2.4dvh,24px)] sm:justify-center sm:pt-6 sm:pb-6",
           PAGE_WIDTH,
           PAGE_GUTTER
         )}
@@ -57,10 +60,15 @@ export default function ExploreLandingPage() {
            *  it takes the room left by the places and ways in below, and sits
            *  in its middle (2026-12-02, owner: "Find your Piltri, intro +
            *  search bar and filter as priority"). */}
-          <section className="flex w-full flex-1 flex-col justify-center sm:flex-none">
+          <section className="w-full">
+            {/* Phones: the search exactly in the middle of the screen
+             *  (2026-12-02, owner) - the name, the quote and the facts fill
+             *  the space above it, down to it: half the screen, less the
+             *  search's margin and half its height. */}
+            <div className="max-sm:flex max-sm:min-h-[calc(50dvh-clamp(16px,3.2dvh,32px)-clamp(25px,4.2dvh,34px))] max-sm:flex-col max-sm:justify-end">
             <h1
               className={cn(
-                "font-serif text-[length:min(clamp(38px,7.6dvh,62px),14vw)] leading-[0.98] tracking-[-0.015em] text-ink-900 sm:text-6xl xl:text-7xl",
+                "font-serif text-[length:min(clamp(34px,6.9dvh,62px),12.8vw)] leading-[0.98] tracking-[-0.015em] text-ink-900 sm:text-6xl xl:text-7xl",
                 "[@media(max-height:700px)]:sm:text-5xl"
               )}
             >
@@ -72,7 +80,7 @@ export default function ExploreLandingPage() {
              *  then the facts in plain type, the number first. */}
             <blockquote
               className={cn(
-                "mx-auto mt-[clamp(12px,2.4dvh,24px)] max-w-xl text-balance font-serif text-[length:min(clamp(16px,2.5dvh,21px),4.8vw)] italic leading-snug text-ink-700 sm:mt-6 sm:text-[22px]",
+                "mx-auto mt-[clamp(10px,2.2dvh,24px)] max-w-xl text-balance font-serif text-[length:min(clamp(14.5px,2.4dvh,21px),4.8vw)] italic leading-snug text-ink-700 sm:mt-6 sm:text-[22px]",
                 "[@media(max-height:700px)]:sm:mt-3 [@media(max-height:700px)]:sm:text-lg"
               )}
             >
@@ -91,6 +99,7 @@ export default function ExploreLandingPage() {
               <strong className="font-semibold text-ink-900">Safety</strong>, <strong className="font-semibold text-ink-900">Economy</strong>,{" "}
               <strong className="font-semibold text-ink-900">Environment</strong> and <strong className="font-semibold text-ink-900">Quality of Life</strong>.
             </p>
+            </div>
             <div className={cn("mt-[clamp(16px,3.2dvh,32px)] w-full text-left sm:mt-8", "[@media(max-height:700px)]:sm:mt-5")}>
               {/* The search, and beside it the filters - Advanced search
                *  (2026-12-01, owner: "a visible logo filters"). */}
@@ -110,7 +119,7 @@ export default function ExploreLandingPage() {
           </section>
 
           {/* Below the hero, compact: today's places, then the ways in. */}
-          <div className="flex w-full flex-col items-center gap-[clamp(12px,2.2dvh,20px)] sm:mt-9 sm:gap-7 [@media(max-height:700px)]:sm:mt-6 [@media(max-height:700px)]:sm:gap-5">
+          <div className="flex w-full flex-col items-center justify-center gap-[clamp(12px,2.2dvh,20px)] max-sm:flex-1 sm:mt-9 sm:gap-7 [@media(max-height:700px)]:sm:mt-6 [@media(max-height:700px)]:sm:gap-5">
             {/* Today's places: one line, centred exactly (2026-12-02, owner:
              *  "to the perfection") - the label and as many places as fit;
              *  the line is one chip high, so the ones that would wrap stay
