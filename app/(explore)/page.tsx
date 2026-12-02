@@ -6,7 +6,6 @@ import { DailyPicks } from "@/components/ui/DailyPicks";
 import { ContourBackdrop } from "@/components/ui/ContourBackdrop";
 import { PAGE_GUTTER, PAGE_WIDTH } from "@/components/ui/PageShell";
 import { FilterIcon, HeartIcon, QuizIcon, TrophyIcon } from "@/components/ui/icons";
-import { manifest } from "@/lib/dataset/files";
 import { leaderboardsUrl, savedUrl, searchUrl, SETTINGS_URL, sourcesUrl } from "@/lib/urls";
 import { cn } from "@/lib/cn";
 
@@ -32,7 +31,6 @@ const WAYS_IN: { href: string; title: string; text: string; short: string; Icon:
 ];
 
 export default function ExploreLandingPage() {
-  const places = manifest.cityCount.toLocaleString("en-GB");
   return (
     <main className="fixed inset-0 overflow-hidden overscroll-none flex flex-col bg-surface-muted">
       {/* Above the contour lines: they never draw over the white bar. */}
@@ -135,7 +133,8 @@ export default function ExploreLandingPage() {
 
       <footer className={cn("relative flex-shrink-0 w-full mx-auto pb-3 sm:pb-5 flex flex-col items-center gap-1 text-[11px] text-ink-500", PAGE_WIDTH, PAGE_GUTTER)}>
         {/* The sources are on Data & Sources (2026-11-21, owner); Settings
-         *  beside them, and the count just below (2026-12-01, owner). */}
+         *  beside them (2026-12-01, owner); the count is on the results page
+         *  now (2026-12-02, owner). */}
         <span className="flex items-center justify-center gap-4">
           <Link href={sourcesUrl()} className="hover:text-ink-900">
             Data &amp; Sources
@@ -147,7 +146,6 @@ export default function ExploreLandingPage() {
             Privacy
           </Link>
         </span>
-        <span className="italic text-ink-300">{places} towns and cities, free and open data</span>
       </footer>
     </main>
   );

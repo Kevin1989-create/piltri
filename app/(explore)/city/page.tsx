@@ -615,9 +615,11 @@ function CityContent() {
           data && (
             // Top right on phones too (2026-09-30, on request - visible without
             // scrolling). Saved and Settings are no longer here (2026-11-28,
-            // owner): the date alone, centred on the logo's row.
-            <span className="text-[11px] text-ink-300 whitespace-nowrap">
-              Updated {new Date(data.lastUpdated).toLocaleDateString(undefined, { dateStyle: "medium" })}
+            // owner): the date, centred on the logo's row.
+            // The number of places just below (2026-12-02, owner).
+            <span className="flex flex-col items-end text-[11px] leading-tight text-ink-300 whitespace-nowrap">
+              <span>Updated {new Date(data.lastUpdated).toLocaleDateString(undefined, { dateStyle: "medium" })}</span>
+              <span>{manifest.cityCount.toLocaleString("en-GB")} towns and cities</span>
             </span>
           )
         }
