@@ -3,6 +3,7 @@ import type { ComponentType, SVGProps } from "react";
 import { NavBar } from "@/components/ui/NavBar";
 import { SearchBar } from "@/components/ui/SearchBar";
 import { DailyPicks } from "@/components/ui/DailyPicks";
+import { WaysCarousel } from "@/components/ui/WaysCarousel";
 import { ContourBackdrop } from "@/components/ui/ContourBackdrop";
 import { PAGE_GUTTER, PAGE_WIDTH } from "@/components/ui/PageShell";
 import { FilterIcon, HeartIcon, QuizIcon, TrophyIcon } from "@/components/ui/icons";
@@ -25,10 +26,10 @@ import { cn } from "@/lib/cn";
  *  the screen's height; on phones every size follows the screen's height
  *  (dvh), so it fills a tall phone and still fits a short one. */
 
-const WAYS_IN: { href: string; title: string; text: string; short: string; Icon: ComponentType<SVGProps<SVGSVGElement>> }[] = [
-  { href: "/quiz", title: "Take the quiz", text: "Eight silly questions, your best matches.", short: "8 silly questions", Icon: QuizIcon },
-  { href: leaderboardsUrl(), title: "Leaderboards", text: "The best places, fourteen ways.", short: "The best, 14 ways", Icon: TrophyIcon },
-  { href: savedUrl(), title: "Saved", text: "The places you keep an eye on.", short: "Places you follow", Icon: HeartIcon },
+const WAYS_IN: { href: string; title: string; text: string; icon: string; Icon: ComponentType<SVGProps<SVGSVGElement>> }[] = [
+  { href: "/quiz", title: "Take a quiz", text: "Eight silly questions, your best matches.", icon: "quiz", Icon: QuizIcon },
+  { href: leaderboardsUrl(), title: "Leaderboards", text: "The best places, fourteen ways.", icon: "trophy", Icon: TrophyIcon },
+  { href: savedUrl(), title: "Saved", text: "The places you keep an eye on.", icon: "heart", Icon: HeartIcon },
 ];
 
 export default function ExploreLandingPage() {
@@ -132,8 +133,12 @@ export default function ExploreLandingPage() {
 
             {/* The three ways in, side by side, centred inside. */}
             <nav aria-label="Ways in" className="w-full sm:max-w-md">
-            <ul className="grid grid-cols-3 gap-[clamp(8px,1.4dvh,14px)] sm:gap-4">
-              {WAYS_IN.map(({ href, title, text, short, Icon }) => (
+            {/* Phones: a turning carousel, Leaderboards in front (2026-12-03, owner). */}
+            <div className="sm:hidden">
+              <WaysCarousel ways={WAYS_IN.map(({ href, title, icon }) => ({ href, title, icon }))} start={1} />
+            </div>
+            <ul className="hidden sm:grid grid-cols-3 gap-[clamp(8px,1.4dvh,14px)] sm:gap-4">
+              {WAYS_IN.map(({ href, title, text, Icon }) => (
                 <li key={href} className="min-w-0">
                   <Link
                     href={href}
@@ -148,7 +153,6 @@ export default function ExploreLandingPage() {
                       <Icon aria-hidden className="h-4 w-4" />
                     </span>
                     <span className="mt-[clamp(5px,1dvh,9px)] block whitespace-nowrap text-[length:min(clamp(12.5px,1.9dvh,14px),3.5vw)] font-medium leading-tight text-ink-900 sm:mt-1.5 sm:text-sm">{title}</span>
-                    <span className="mt-1 block min-h-[2.5em] text-[length:min(clamp(10.5px,1.6dvh,12px),3vw)] leading-[1.25] text-ink-500 sm:hidden [@media(max-height:640px)]:hidden">{short}</span>
                     <span className="mt-0.5 hidden min-h-[2.75em] text-[11.5px] leading-snug text-ink-500 sm:block [@media(max-height:640px)]:sm:hidden">{text}</span>
                   </Link>
                 </li>
