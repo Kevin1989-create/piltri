@@ -378,7 +378,8 @@ function SearchContent() {
   const [failed, setFailed] = useState(false);
   const [shown, setShown] = useState(PAGE);
   const [picked, setPicked] = useState<string[]>([]);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  // The home page's Filters button lands on the filters themselves (2026-12-04, owner).
+  const [sheetOpen, setSheetOpen] = useState(() => params.get("filters") === "open");
 
   // The address follows the choices (replaced, not pushed: Back leaves the
   // page rather than undoing taps one by one).

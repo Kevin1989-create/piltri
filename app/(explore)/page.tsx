@@ -107,7 +107,7 @@ export default function ExploreLandingPage() {
               <div className="flex items-stretch gap-2 sm:gap-3">
                 <SearchBar autoFocus variant="hero" placeholder="Search for a place you will call home…" phonePlaceholder="A place to call home…" className="min-w-0 flex-1" />
                 <Link
-                  href={searchUrl()}
+                  href={`${searchUrl()}?filters=open`}
                   aria-label="Advanced search: filter by region, size, climate, what's near"
                   title="Advanced search"
                   className="flex w-[clamp(50px,8.4dvh,68px)] flex-shrink-0 flex-col items-center justify-center gap-0.5 rounded-2xl border border-ink-900/[0.16] bg-surface text-piltri-amber shadow-[0_1px_2px_rgba(30,26,22,0.06),0_14px_36px_-12px_rgba(150,96,15,0.35)] outline-none transition-colors hover:border-piltri-amber/60 hover:bg-piltri-amber-tint focus-visible:ring-2 focus-visible:ring-piltri-amber/40 sm:w-16"
@@ -117,11 +117,10 @@ export default function ExploreLandingPage() {
                 </Link>
               </div>
             </div>
-            {/* Today's places: one line, centred exactly (2026-12-02, owner:
-             *  "to the perfection") - the label and as many places as fit;
-             *  the line is one chip high, so the ones that would wrap stay
-             *  out of sight. */}
-            <div className="mt-[clamp(14px,2.6dvh,22px)] flex h-[30px] w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-6 overflow-hidden sm:mt-8 [@media(max-height:700px)]:sm:mt-5">
+            {/* Today's places, centred (2026-12-02, owner: "to the
+             *  perfection") - all five, always (2026-12-04, owner): on a
+             *  phone they wrap onto a second line. */}
+            <div className="mt-[clamp(14px,2.6dvh,22px)] flex w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-[clamp(6px,1dvh,8px)] sm:mt-8 [@media(max-height:700px)]:sm:mt-5">
               <span className="mr-1.5 whitespace-nowrap text-[length:clamp(12.5px,2dvh,15px)] text-ink-500 sm:text-sm">Today, let&apos;s try</span>
               <DailyPicks chipClassName="whitespace-nowrap rounded-full border border-ink-900/10 bg-surface px-3 py-1 text-[13px] leading-5 text-ink-900 transition-colors hover:border-piltri-amber hover:text-piltri-amber-dark" />
             </div>

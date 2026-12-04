@@ -113,6 +113,11 @@ function todaysPicks(pool: DailyPick[], now: Date): DailyPick[] {
     countries.add(pick[2]);
     out.push(pick);
   }
+  // Always five (2026-12-04, owner): from countries already in, if need be.
+  for (let k = 0; k < order.length && out.length < PER_DAY; k++) {
+    const pick = order[(day * PER_DAY + k) % order.length];
+    if (!out.includes(pick)) out.push(pick);
+  }
   return out;
 }
 
@@ -129,7 +134,17 @@ export function DailyPicks({ chipClassName, lastClassName }: { chipClassName: st
       const s = pick[3];
       return !s || computePiltriScore({ economy: s[0], safetyStability: s[1], climate: s[2], liveability: s[3] }, scoreWeights) >= MIN_SCORE;
     };
-    const choose = (pool: DailyPick[]) => !cancelled && setPicks(todaysPicks(pool.filter(good), new Date()));
+    // Your weights leaving fewer than five at 70+: the best of the rest fill in.
+    const scoreOf = (pick: DailyPick) => {
+      const s = pick[3];
+      return s ? computePiltriScore({ economy: s[0], safetyStability: s[1], climate: s[2], liveability: s[3] }, scoreWeights) : 0;
+    };
+    const choose = (pool: DailyPick[]) => {
+      if (cancelled) return;
+      const goodOnes = pool.filter(good);
+      const enough = goodOnes.length >= PER_DAY ? goodOnes : [...pool].sort((a, b) => scoreOf(b) - scoreOf(a)).slice(0, Math.max(PER_DAY * 4, goodOnes.length));
+      setPicks(todaysPicks(enough, new Date()));
+    };
     if (manifest.picks)
       fetch(`${DATA_BASE}/picks.json`)
         .then((r) => (r.ok ? r.json() : Promise.reject()))
