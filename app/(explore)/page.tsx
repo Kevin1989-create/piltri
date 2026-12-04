@@ -80,8 +80,8 @@ export default function ExploreLandingPage() {
              *  (2026-12-04, owner: the quote removed). */}
             <p
               className={cn(
-                "mx-auto mt-[clamp(12px,2.4dvh,22px)] max-w-lg text-balance text-[length:min(clamp(14px,2.2dvh,17px),4.1vw)] leading-snug text-ink-500 sm:mt-5 sm:text-lg",
-                "[@media(max-height:700px)]:sm:mt-3 [@media(max-height:700px)]:sm:text-base"
+                "mx-auto mt-[clamp(12px,2.4dvh,22px)] max-w-lg text-balance text-[length:min(clamp(12.5px,1.85dvh,14.5px),3.6vw)] leading-snug text-ink-500 sm:mt-4 sm:text-[15px]",
+                "[@media(max-height:700px)]:sm:mt-3 [@media(max-height:700px)]:sm:text-sm"
               )}
             >
               {/* The number in place of "Every town" (2026-12-02, owner). */}
