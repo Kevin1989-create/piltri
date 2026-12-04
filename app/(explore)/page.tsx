@@ -26,10 +26,10 @@ import { cn } from "@/lib/cn";
  *  the screen's height; on phones every size follows the screen's height
  *  (dvh), so it fills a tall phone and still fits a short one. */
 
-const WAYS_IN: { href: string; title: string; text: string; icon: string; Icon: ComponentType<SVGProps<SVGSVGElement>> }[] = [
-  { href: "/quiz", title: "Take a quiz", text: "Eight silly questions, your best matches.", icon: "quiz", Icon: QuizIcon },
-  { href: leaderboardsUrl(), title: "Leaderboards", text: "The best places, fourteen ways.", icon: "trophy", Icon: TrophyIcon },
-  { href: savedUrl(), title: "Saved", text: "The places you keep an eye on.", icon: "heart", Icon: HeartIcon },
+const WAYS_IN: { href: string; title: string; icon: string; Icon: ComponentType<SVGProps<SVGSVGElement>> }[] = [
+  { href: "/quiz", title: "Take a quiz", icon: "quiz", Icon: QuizIcon },
+  { href: leaderboardsUrl(), title: "Leaderboards", icon: "trophy", Icon: TrophyIcon },
+  { href: savedUrl(), title: "Saved", icon: "heart", Icon: HeartIcon },
 ];
 
 export default function ExploreLandingPage() {
@@ -63,7 +63,7 @@ export default function ExploreLandingPage() {
            *  search bar and filter as priority"). */}
           <section className="w-full">
             {/* Phones: the search exactly in the middle of the screen
-             *  (2026-12-02, owner) - the name, the quote and the facts fill
+             *  (2026-12-02, owner) - the name and the facts fill
              *  the space above it, down to it: half the screen, less the
              *  search's margin and half its height. */}
             <div className="max-sm:flex max-sm:min-h-[calc(50dvh-clamp(16px,3.2dvh,32px)-clamp(25px,4.2dvh,34px))] max-sm:flex-col max-sm:justify-end">
@@ -76,23 +76,12 @@ export default function ExploreLandingPage() {
               {/* Coloured as the logo: "Pil" ink, "tri" amber (2026-12-01, owner). */}
               Find your Pil<span className="text-piltri-amber">tri.</span>
             </h1>
-            {/* The spark, as a quote (2026-12-02, owner: "a quote style? Or
-             *  italic? ... surprise me") - the serif's italic, amber marks -
-             *  then the facts in plain type, the number first. */}
-            <blockquote
-              className={cn(
-                "mx-auto mt-[clamp(10px,2.2dvh,24px)] max-w-xl text-balance font-serif text-[length:min(clamp(14.5px,2.4dvh,21px),4.8vw)] italic leading-snug text-ink-700 sm:mt-6 sm:text-[22px]",
-                "[@media(max-height:700px)]:sm:mt-3 [@media(max-height:700px)]:sm:text-lg"
-              )}
-            >
-              <span aria-hidden className="mr-0.5 not-italic text-piltri-amber">“</span>
-              Every move starts with a spark – a love, a passion, a dream of somewhere new. Piltri helps you find where it can last.
-              <span aria-hidden className="ml-0.5 not-italic text-piltri-amber">”</span>
-            </blockquote>
+            {/* The facts, the number first - the one line under the name
+             *  (2026-12-04, owner: the quote removed). */}
             <p
               className={cn(
-                "mx-auto mt-[clamp(8px,1.5dvh,14px)] max-w-xl text-balance text-[length:min(clamp(11.5px,1.7dvh,13px),3.3vw)] leading-snug text-ink-500 sm:mt-3 sm:text-[13px]",
-                "[@media(max-height:700px)]:sm:mt-2"
+                "mx-auto mt-[clamp(12px,2.4dvh,22px)] max-w-lg text-balance text-[length:min(clamp(14px,2.2dvh,17px),4.1vw)] leading-snug text-ink-500 sm:mt-5 sm:text-lg",
+                "[@media(max-height:700px)]:sm:mt-3 [@media(max-height:700px)]:sm:text-base"
               )}
             >
               {/* The number in place of "Every town" (2026-12-02, owner). */}
@@ -137,13 +126,13 @@ export default function ExploreLandingPage() {
               <WaysCarousel ways={WAYS_IN.map(({ href, title, icon }) => ({ href, title, icon }))} start={1} />
             </div>
             <ul className="hidden sm:grid grid-cols-3 gap-[clamp(8px,1.4dvh,14px)] sm:gap-4">
-              {WAYS_IN.map(({ href, title, text, Icon }) => (
+              {WAYS_IN.map(({ href, title, Icon }) => (
                 <li key={href} className="min-w-0">
                   <Link
                     href={href}
                     className={cn(
                       "group flex h-full flex-col items-center justify-start rounded-2xl border border-ink-900/[0.07] bg-surface/90 px-1.5 py-[clamp(8px,1.5dvh,14px)] text-center shadow-[0_1px_2px_rgba(30,26,22,0.04),0_10px_30px_-18px_rgba(150,96,15,0.35)] backdrop-blur-sm",
-                      "outline-none transition-[border-color,box-shadow,transform] duration-200 sm:px-2.5 sm:py-3",
+                      "outline-none transition-[border-color,box-shadow,transform] duration-200 sm:px-2.5 sm:py-4",
                       "hover:-translate-y-0.5 hover:border-piltri-amber/40 hover:shadow-[0_14px_34px_-14px_rgba(150,96,15,0.4)] active:bg-piltri-amber-tint focus-visible:ring-2 focus-visible:ring-piltri-amber/40",
                       "[@media(max-height:700px)]:sm:py-3"
                     )}
@@ -152,7 +141,6 @@ export default function ExploreLandingPage() {
                       <Icon aria-hidden className="h-4 w-4" />
                     </span>
                     <span className="mt-[clamp(5px,1dvh,9px)] block whitespace-nowrap text-[length:min(clamp(12.5px,1.9dvh,14px),3.5vw)] font-medium leading-tight text-ink-900 sm:mt-1.5 sm:text-sm">{title}</span>
-                    <span className="mt-0.5 hidden min-h-[2.75em] text-[11.5px] leading-snug text-ink-500 sm:block [@media(max-height:640px)]:sm:hidden">{text}</span>
                   </Link>
                 </li>
               ))}
