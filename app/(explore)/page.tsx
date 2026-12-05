@@ -90,7 +90,7 @@ export default function ExploreLandingPage() {
               <strong className="font-semibold text-ink-900">Environment</strong> and <strong className="font-semibold text-ink-900">Quality of Life</strong>.
             </p>
             </div>
-            <div className={cn("mt-[clamp(16px,3.2dvh,32px)] w-full text-left sm:mt-8", "[@media(max-height:700px)]:sm:mt-5")}>
+            <div className={cn("mt-[clamp(28px,5.4dvh,48px)] w-full text-left sm:mt-8", "[@media(max-height:700px)]:sm:mt-5")}>
               {/* The search, and beside it the filters - Advanced search
                *  (2026-12-01, owner: "a visible logo filters"). */}
               <div className="flex items-stretch gap-2 sm:gap-3">
