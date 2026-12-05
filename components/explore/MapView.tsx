@@ -13,7 +13,8 @@ import { CloseButton } from "@/components/ui/CloseButton";
 import { AddressSearch } from "@/components/explore/AddressSearch";
 import { searchBoxFor } from "@/lib/geocode";
 import { addMapIcons, mapIconColor, mapIconId, mapIconUrl, mapLabelColor } from "@/components/explore/mapIcons";
-import { emphasizeStreets, muteBasemap, muteColor } from "@/lib/mapColors";
+import { muteColor } from "@/lib/mapColors";
+import { applyMapTheme, PAPER } from "@/lib/mapTheme";
 import { INSIDE_KINDS, INSIDE_TRACK_ONLY, type InsideKind, type NearbyKind } from "@/lib/dataset/schema";
 import { MapCredit } from "@/components/explore/MapCredit";
 import { airportsByReach, type MapKind } from "@/lib/kpiRows";
@@ -1143,8 +1144,8 @@ export function MapView({
       // we draw on top - the place icons - keeps its own (lib/mapColors.ts;
       // a filter on the whole canvas until 2026-10-29). The lines and
       // fills below keep that muted look through muteColor.
-      muteBasemap(map);
-      emphasizeStreets(map);
+      // Piltri's own palette since 2026-12-05 (lib/mapTheme.ts).
+      applyMapTheme(map);
       // More names at a city's own zoom (2026-10-29, on request: "names of
       // key streets, buildings, stations"): the style shows main roads'
       // from 12.2, streets' and places' of interest from 15 - a city page
@@ -1171,7 +1172,7 @@ export function MapView({
         id: `${MASK_SOURCE_ID}-fill`,
         type: "fill",
         source: MASK_SOURCE_ID,
-        paint: { "fill-color": "#F5F1EB", "fill-opacity": 0.6 },
+        paint: { "fill-color": PAPER, "fill-opacity": 0.55 },
       });
       map.addSource(AREA_SOURCE_ID, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer({
@@ -1179,21 +1180,21 @@ export function MapView({
         type: "line",
         source: AREA_SOURCE_ID,
         layout: { "line-join": "round", "line-cap": "round" },
-        paint: { "line-color": "#C77D1A", "line-width": byZoom(10, 14, 22), "line-blur": byZoom(7, 9, 14), "line-opacity": 0.3 },
+        paint: { "line-color": "#B8741A", "line-width": byZoom(6, 8, 12), "line-blur": byZoom(5, 6, 9), "line-opacity": 0.12 },
       });
       map.addLayer({
         id: `${AREA_SOURCE_ID}-line-halo`,
         type: "line",
         source: AREA_SOURCE_ID,
         layout: { "line-join": "round", "line-cap": "round" },
-        paint: { "line-color": "#FFFFFF", "line-width": byZoom(3.5, 4.5, 5.5), "line-opacity": 0.9 },
+        paint: { "line-color": "#FFFFFF", "line-width": byZoom(3, 4, 5), "line-opacity": 0.85 },
       });
       map.addLayer({
         id: `${AREA_SOURCE_ID}-line`,
         type: "line",
         source: AREA_SOURCE_ID,
         layout: { "line-join": "round", "line-cap": "round" },
-        paint: { "line-color": "#A0600E", "line-width": byZoom(1.5, 2.2, 3) },
+        paint: { "line-color": "#9A5C10", "line-width": byZoom(1.4, 2, 2.6) },
       });
 
       // The line from the centre to a distance figure's place ("nearest
