@@ -590,8 +590,8 @@ export function buildKpiRows(section: SectionKey, data: CityExploreData, prefs: 
                 source: "OECD Taxing Wages (top statutory personal income tax rate)",
               };
               return e.personalTopTaxPct == null
-                ? missing("Personal income tax (top rate)", "country", about)
-                : scored("Personal income tax (top rate)", e.personalTopTaxPct, `${num(e.personalTopTaxPct, 1)}%`, "country", SCALES.personalTax, withUnit("%", 1), about, `(${e.personalTopTaxYear})`);
+                ? missing("Top income tax rate", "country", about)
+                : scored("Top income tax rate", e.personalTopTaxPct, `${num(e.personalTopTaxPct, 1)}%`, "country", SCALES.personalTax, withUnit("%", 1), about, `(${e.personalTopTaxYear})`);
             })(),
         e.currency
           ? neutral("Currency", `${e.currency.name} (${e.currency.code})`, "country", {
@@ -781,7 +781,7 @@ export function buildKpiRows(section: SectionKey, data: CityExploreData, prefs: 
             })
           : null,
         c.climateReadinessScore != null
-          ? scored("Climate readiness", c.climateReadinessScore, `${c.climateReadinessScore}`, "country", SCALES.score, String, {
+          ? scored("Climate change readiness", c.climateReadinessScore, `${c.climateReadinessScore}`, "country", SCALES.score, String, {
               definition: "How well the country could cope with and adapt to climate change, 0-100 (higher is better prepared).",
               source: "Notre Dame Global Adaptation Initiative (ND-GAIN)",
             })

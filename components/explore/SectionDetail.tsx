@@ -39,7 +39,7 @@ function StatCell({ row }: { row: KpiRow }) {
       data-kpi-cell
       className={cn(
         wide && "col-span-2",
-        "relative min-w-0 overflow-hidden rounded-xl border border-ink-900/[0.07] bg-surface py-2 pl-3 pr-1.5 shadow-[0_1px_2px_rgba(30,26,22,0.04)] transition-colors",
+        "relative min-w-0 overflow-hidden rounded-xl border border-ink-900/[0.07] bg-surface py-2 pl-2.5 pr-1.5 shadow-[0_1px_2px_rgba(30,26,22,0.04)] transition-colors",
         mappable ? "cursor-pointer group hover:border-piltri-amber/40" : "cursor-default"
       )}
       title={mappable ? "Show on the map" : undefined}
@@ -47,7 +47,7 @@ function StatCell({ row }: { row: KpiRow }) {
     >
       {coloured && <span aria-hidden className={cn("absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-current", row.colorClass)} />}
       <div className="flex items-start gap-1">
-        <p className="min-w-0 flex-1 truncate text-[11px] leading-4 text-ink-500" title={row.label}>
+        <p className="min-w-0 flex-1 truncate text-[10.5px] leading-4 text-ink-500" title={row.label}>
           {row.label}
         </p>
         <KpiInfoButton ref={info} row={row} className="flex-shrink-0" />
