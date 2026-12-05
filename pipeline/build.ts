@@ -32,6 +32,7 @@ import { KOPPEN_SOURCE, sampleKoppen } from "./koppenMap";
 import { loadShortlist } from "./shortlist";
 import { sampleUvIndex } from "./uv";
 import { cached, log, OUT_DIR, pointsKey, round } from "./util";
+import { CORPORATE_TAX_SOURCE, PERSONAL_TAX_SOURCE, WIKI_TAX_SOURCE } from "./taxRates";
 import { openWaterNear, sampleClimate } from "./worldclim";
 import { haversineKm } from "@/lib/geo";
 
@@ -666,6 +667,7 @@ async function main() {
       shortlist: "GeoNames cities1000 (CC BY 4.0) - every place with 1,000+ people; time zones, capitals, currencies",
       country: "World Bank Open Data (CC BY 4.0); WHO UHC service coverage index (via World Bank WDI, CC BY 4.0); ND-GAIN country index; UN World Population Prospects 2024 median age",
       languages: LANGUAGES_SOURCE,
+      tax: `${CORPORATE_TAX_SOURCE}; ${PERSONAL_TAX_SOURCE}; the top income tax rate elsewhere from ${WIKI_TAX_SOURCE}`,
       mainReligion: MAIN_RELIGION_SOURCE,
       ...(hasPlacePhotos() ? { photos: PLACE_PHOTOS_SOURCE } : {}),
       climate: "TerraClimate monthly averages 1991-2020 (University of Idaho; public domain, CC0); sunshine estimated from solar radiation (FAO-56), snowfall from sub-zero monthly precipitation",

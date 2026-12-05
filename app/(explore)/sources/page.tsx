@@ -18,6 +18,7 @@ const GROUPS: { title: string; sources: Record<string, string> }[] = [
       density: "Population density",
       country: "Country statistics",
       languages: "Official languages",
+      tax: "Tax rates",
     },
   },
   {
@@ -198,7 +199,7 @@ export default function SourcesPage() {
                   OpenStreetMap community&apos;s routing server
                 </a>{" "}
                 (OSRM, run by FOSSGIS), walking for up to 2 km and driving beyond. If it can&apos;t answer, a straight line is
-                drawn instead. The distances in the sections themselves are straight-line, with estimated travel times.
+                drawn instead. The distances in the sections themselves are straight-line.
               </p>
             </Section>
 

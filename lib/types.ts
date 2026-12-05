@@ -79,6 +79,8 @@ export interface EconomyFields {
   /** Top statutory personal income tax rate, % (OECD, members only) - absent before 2026-11-21. */
   personalTopTaxPct?: number | null;
   personalTopTaxYear?: number | null;
+  /** Whose rate: the OECD's, or Wikipedia's where the OECD has none (2026-12-05). */
+  personalTopTaxSource?: "oecd" | "wikipedia" | null;
   /** Businesses listed within 5 km of the centre, and per 1,000 residents of those 5 km (Overture) - absent before 2026-11-21. */
   businessesWithin5km?: number | null;
   businessesPer1k?: number | null;

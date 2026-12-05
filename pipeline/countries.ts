@@ -9,7 +9,19 @@ import type { CountryRecord } from "@/lib/dataset/schema";
 import type { GdpSector, GdpSectorShare, TrendDirection } from "@/lib/types";
 import type { CountryInfo } from "./shortlist";
 import { cached, fetchJson, log, round, sleep } from "./util";
-import { loadTaxRates } from "./taxRates";
+import { loadTaxRates, loadWikiTopTax, wikiName } from "./taxRates";
+
+/** Wikipedia's names where they aren't GeoNames' (simplified, wikiName). */
+const WIKI_TAX_NAMES: Record<string, string> = {
+  CV: "capeverde",
+  CD: "drcongo",
+  CZ: "czechrepublic",
+  SZ: "eswatiniswaziland",
+  MO: "macau",
+  PS: "palestine",
+  PN: "pitcairnislands",
+  SJ: "svalbard",
+};
 
 /** Every World Bank indicator the site uses, fetched ONCE for all
  *  countries at the same time (country/all bulk endpoint) instead of
@@ -133,6 +145,7 @@ export async function buildCountries(countryInfo: Record<string, CountryInfo>): 
   const uhc = await cached("uhc-index", fetchUhc);
   const officialLanguages = await loadOfficialLanguages();
   const tax = await loadTaxRates();
+  const wikiTax = await loadWikiTopTax();
 
   // GDP world rank among real economies only (the bulk endpoint also
   // returns aggregates like "World"/"Euro area", which have no ISO code).
@@ -153,6 +166,9 @@ export async function buildCountries(countryInfo: Record<string, CountryInfo>): 
     const ppp = latest(get("ppp"));
     const politicalStability = latest(get("politicalStability"));
     const ruleOfLaw = latest(get("ruleOfLaw"));
+    // The top income tax rate: the OECD's, else Wikipedia's (2026-12-05).
+    const oecdTopTax = iso3 ? tax.personal[iso3] : undefined;
+    const wikiTopTax = oecdTopTax ? undefined : wikiTax[WIKI_TAX_NAMES[cc] ?? wikiName(info.name)];
 
     // A figure the source doesn't have for this country stays null (shown
     // as "No data", left out of the scores) - never a stand-in value, bar
@@ -175,8 +191,9 @@ export async function buildCountries(countryInfo: Record<string, CountryInfo>): 
         inflationPct: round(latest(get("inflation")), 1),
         corporateTaxPct: iso3 ? tax.corporate[iso3]?.pct ?? null : null,
         corporateTaxYear: iso3 ? tax.corporate[iso3]?.year ?? null : null,
-        personalTopTaxPct: iso3 ? tax.personal[iso3]?.pct ?? null : null,
-        personalTopTaxYear: iso3 ? tax.personal[iso3]?.year ?? null : null,
+        personalTopTaxPct: oecdTopTax?.pct ?? wikiTopTax ?? null,
+        personalTopTaxYear: oecdTopTax?.year ?? null,
+        personalTopTaxSource: oecdTopTax ? "oecd" : wikiTopTax != null ? "wikipedia" : null,
         gdpSectorRanking: rankGdpSectors(latest(get("agriculture")), latest(get("industry")), latest(get("services"))),
         costOfLivingIndex: priceLevel != null ? normalise(priceLevel, RANGES.priceLevel.min, RANGES.priceLevel.max) : null,
         purchasingPowerIndex: ppp != null ? normalise(ppp, RANGES.ppp.min, RANGES.ppp.max) : null,

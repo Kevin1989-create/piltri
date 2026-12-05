@@ -581,17 +581,23 @@ export function buildKpiRows(section: SectionKey, data: CityExploreData, prefs: 
         e.personalTopTaxPct === undefined
           ? null
           : (() => {
+              // The OECD's rate, else Wikipedia's (2026-12-05, owner).
+              const wiki = e.personalTopTaxSource === "wikipedia";
               const about = {
                 definition:
                   "The highest rate of income tax on salaries, central and local government combined - what the top earners pay on each extra unit of income." +
-                  (e.personalTopTaxPct != null
-                    ? ` Rate for ${e.personalTopTaxYear}. Most people pay a lower average rate.`
-                    : ` Only published for the 38 OECD member countries, so none for ${data.country}.`),
-                source: "OECD Taxing Wages (top statutory personal income tax rate)",
+                  (e.personalTopTaxPct == null
+                    ? ` Neither the OECD nor Wikipedia gives a single rate for ${data.country}.`
+                    : wiki
+                      ? " The OECD only publishes it for its 38 members, so this is the highest rate in Wikipedia's list of countries by tax rates - a community-kept figure, not an official one. Most people pay a lower average rate."
+                      : ` Rate for ${e.personalTopTaxYear}. Most people pay a lower average rate.`),
+                source: wiki
+                  ? "Wikipedia, List of countries by tax rates (CC BY-SA 4.0)"
+                  : "OECD Taxing Wages (top statutory personal income tax rate)",
               };
               return e.personalTopTaxPct == null
                 ? missing("Top income tax rate", "country", about)
-                : scored("Top income tax rate", e.personalTopTaxPct, `${num(e.personalTopTaxPct, 1)}%`, "country", SCALES.personalTax, withUnit("%", 1), about, `(${e.personalTopTaxYear})`);
+                : scored("Top income tax rate", e.personalTopTaxPct, `${num(e.personalTopTaxPct, 1)}%`, "country", SCALES.personalTax, withUnit("%", 1), about, wiki ? "(Wikipedia)" : `(${e.personalTopTaxYear})`);
             })(),
         e.currency
           ? neutral("Currency", `${e.currency.name} (${e.currency.code})`, "country", {
