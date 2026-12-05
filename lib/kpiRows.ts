@@ -74,6 +74,15 @@ function categorical(label: string, value: string, precision: PrecisionTier, tie
   return { label, value, precision, colorClass: TIER_CLASS[tier], info: { ...about, legend } };
 }
 
+/** A climate type, "Mediterranean (hot summer)": the type as the figure,
+ *  the detail in brackets on the line under it - so it fits beside its
+ *  pair (2026-12-05). */
+function climateTypeRow(label: string, value: string, precision: PrecisionTier, about: Described): KpiRow {
+  const m = value.match(/^(.*?)\s*\((.+)\)$/);
+  const row = neutral(label, m ? m[1] : value, precision, about);
+  return m ? { ...row, note: m[2].charAt(0).toUpperCase() + m[2].slice(1) } : row;
+}
+
 /** A grey, descriptive row. */
 function neutral(label: string, value: string, precision: PrecisionTier, about: Described, valueSuffix?: string): KpiRow {
   return { label, value, precision, valueSuffix, colorClass: NEUTRAL, info: { ...about, legend: null } };
@@ -445,8 +454,9 @@ function groundwaterRow(cmPerYear: number | null, prefs: UnitPreferences): KpiRo
       { tier: "moderate", text: `Falling ${rate(2)} to ${rate(4)} a year` },
       { tier: "poor", text: `Falling more than ${rate(4)} a year` },
     ], about),
-    valueSuffix: cmPerYear === 0 ? undefined : `(${rate(cmPerYear)} a year)`,
-    note: BASIN_NOTE,
+    // The rate under the figure, so the card fits beside Water stress
+    // (2026-12-05); the river basin is in the "i".
+    note: cmPerYear === 0 ? BASIN_NOTE : `${rate(cmPerYear)} a year`,
   };
 }
 
@@ -769,13 +779,13 @@ export function buildKpiRows(section: SectionKey, data: CityExploreData, prefs: 
           source: "Calculated from latitude",
         }),
         c.koppenCode
-          ? neutral("Climate type", KOPPEN_LABELS[c.koppenCode] ?? c.koppenCode, "pinned", {
+          ? climateTypeRow("Climate type", KOPPEN_LABELS[c.koppenCode] ?? c.koppenCode, "pinned", {
               definition: `The Köppen-Geiger climate classification for 1991-2020 (${c.koppenCode}).`,
               source: "Beck et al. (2023), 1 km Köppen-Geiger maps",
             })
           : null,
         c.koppenCode2085
-          ? neutral("Climate by 2085", c.koppenCode2085 === c.koppenCode ? "Unchanged" : KOPPEN_LABELS[c.koppenCode2085] ?? c.koppenCode2085, "pinned", {
+          ? climateTypeRow("Climate by 2085", c.koppenCode2085 === c.koppenCode ? "Unchanged" : KOPPEN_LABELS[c.koppenCode2085] ?? c.koppenCode2085, "pinned", {
               definition: `The projected climate type for 2071-2099 (${c.koppenCode2085}) under a middle-of-the-road emissions scenario (SSP2-4.5).`,
               source: "Beck et al. (2023), 1 km Köppen-Geiger maps",
             })
@@ -961,19 +971,7 @@ export function buildKpiRows(section: SectionKey, data: CityExploreData, prefs: 
           : [distanceRow("Nearest airport", l.distanceToAirportKm, "Straight-line distance to the nearest airport.", "GeoNames", "airport")]),
         distanceRow("Nearest train station", l.distanceToTrainStationKm, "Straight-line distance to the nearest railway station.", "GeoNames and Overture Maps", "train"),
         ]),
-        l.nearestLargeCity
-          ? onMap(
-              {
-                ...neutral("Nearest large city", distance(l.nearestLargeCity.km), "pinned", {
-                  definition: "The nearest other city of 500,000+ people, straight-line.",
-                  source: "GeoNames",
-                }),
-                // The figure, then the city's name under it - one line each.
-                note: l.nearestLargeCity.name,
-              },
-              "large"
-            )
-          : null,
+        // No "Nearest large city" (2026-12-05, owner: removed).
         distanceRow("Distance to capital city", l.distanceToCapitalKm, "Straight-line distance to the national capital.", "GeoNames", "capital"),
       ];
       return rows.filter((r): r is KpiRow => r != null);
@@ -994,6 +992,91 @@ export function noSectionDataNote(section: SectionKey, data: CityExploreData): s
  *  (Safety and Economy in a French overseas department: France's). */
 export function borrowedFiguresFrom(section: SectionKey, data: CityExploreData): string | null {
   return section === "economy" || section === "safetyStability" ? data.countryFiguresFrom ?? null : null;
+}
+
+/** Figures that belong side by side (2026-12-05, owner: "2 fields that are
+ *  linked should be on the same line") - each side lists the names the
+ *  figure goes by (a local figure's name depends on its source). */
+const PAIRS: [string[], string[]][] = [
+  // Safety
+  [["Political stability score"], ["Rule of law score"]],
+  [["Homicide rate"], ["Safety trend"]],
+  [["Violent crime"], ["Theft from people"]],
+  [["Burglaries"], ["Vehicle crime"]],
+  // Economy
+  [["GDP"], ["GDP world rank"]],
+  [["GDP growth (5 yrs)"], ["Inflation"]],
+  [["Economic growth"], ["Inflation"]],
+  [["Average salary"], ["Unemployment rate"]],
+  [["Cost of living index"], ["Purchasing power index"]],
+  [["Corporate tax"], ["Top income tax rate"]],
+  [["Tax revenue"], ["Currency"]],
+  [["1st GDP sector"], ["2nd GDP sector"]],
+  [["Unemployment"], ["Poverty rate", "On social assistance"]],
+  [["Household income", "Median income", "Median pay", "Median standard of living"], ["Regional wealth"]],
+  [["Businesses"], ["New businesses", "New business applications"]],
+  // Environment
+  [["Summer high"], ["Winter low"]],
+  [["Avg annual temperature"], ["Avg annual humidity"]],
+  [["Avg annual rainfall"], ["Avg annual snowfall"]],
+  [["Avg annual sunshine"], ["Avg UV index"]],
+  [["Longest day"], ["Shortest day"]],
+  [["Air pollution (PM2.5)"], ["Elevation"]],
+  [["Water stress"], ["Groundwater"]],
+  [["Seismic activity"], ["Distance to volcano"]],
+  [["Coastal flood exposure"], ["Sea level rise exposure"]],
+  [["Climate type"], ["Climate by 2085"]],
+  // Quality of life
+  [["Food & drink"], ["Cultural venues"]],
+  [["Parks"], ["Family activities"]],
+  [["Broadband speed"], ["Mobile speed"]],
+  [["Train station"], ["Metro"]],
+  [["Tram / light rail"], ["Bus stop"]],
+  [["Nursery / day care"], ["School"]],
+  [["University"], ["Port / ferry"]],
+  [["Hospital"], ["Care home (elderly)"]],
+  [["Nearest hospital"], ["Nearest train station"]],
+  [["International airport", "Nearest international airport"], ["Local airport", "Nearest local airport"]],
+  [["Beach", "Distance to beach"], ["Lake beach", "Distance to lake beach"]],
+  [["Mountain", "Distance to mountain"], ["Forest", "Distance to forest"]],
+  [["Healthcare quality score"], ["Life expectancy"]],
+  [["PISA maths score"], ["PISA reading score"]],
+  [["PISA science score"], ["Internet access"]],
+];
+
+/** The rows two by two, for the cards: a linked pair (PAIRS) always on one
+ *  line, in the order its first figure comes; the others two by two in
+ *  their own order, a figure on its own waiting for the next one free. */
+export function pairKpiRows(rows: KpiRow[]): KpiRow[][] {
+  const partnerOf = (row: KpiRow): KpiRow | undefined => {
+    for (const [a, b] of PAIRS) {
+      const other = a.includes(row.label) ? b : b.includes(row.label) ? a : null;
+      if (other) {
+        const found = rows.find((r) => r !== row && other.includes(r.label));
+        if (found) return found;
+      }
+    }
+    return undefined;
+  };
+  const lines: KpiRow[][] = [];
+  const placed = new Set<KpiRow>();
+  let waiting: KpiRow[] | null = null;
+  for (const row of rows) {
+    if (placed.has(row)) continue;
+    placed.add(row);
+    const partner = partnerOf(row);
+    if (partner && !placed.has(partner)) {
+      placed.add(partner);
+      lines.push([row, partner]);
+    } else if (waiting) {
+      waiting.push(row);
+      waiting = null;
+    } else {
+      waiting = [row];
+      lines.push(waiting);
+    }
+  }
+  return lines;
 }
 
 /** Splits rows into the city's own values and its country's. */

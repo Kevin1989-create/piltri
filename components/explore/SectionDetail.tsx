@@ -6,7 +6,7 @@ import { ClimateChart } from "@/components/explore/ClimateChart";
 import { KpiInfoButton, type KpiInfoHandle } from "@/components/explore/KpiInfo";
 import { useShowOnMap } from "@/components/explore/ShowOnMap";
 import { cn } from "@/lib/cn";
-import { borrowedFiguresFrom, buildKpiRows, noSectionDataNote, splitKpiRowsByTier, type KpiRow } from "@/lib/kpiRows";
+import { borrowedFiguresFrom, buildKpiRows, noSectionDataNote, pairKpiRows, splitKpiRowsByTier, type KpiRow } from "@/lib/kpiRows";
 import { useUnitPreferences } from "@/lib/unitPreferences";
 import type { CityExploreData, SectionKey } from "@/lib/types";
 
@@ -19,17 +19,26 @@ import type { CityExploreData, SectionKey } from "@/lib/types";
  *  definition, colour guide and source - on hover, and tapping anywhere on
  *  the card opens it on a phone. On the city page, a figure with a place
  *  (row.mapKind) instead shows it on the map when tapped. */
-function StatCell({ row }: { row: KpiRow }) {
+function StatCell({ row, alone = false }: { row: KpiRow; alone?: boolean }) {
   const info = useRef<KpiInfoHandle>(null);
   const cellRef = useRef<HTMLDivElement>(null);
-  // A line that doesn't fit half the width: the card takes the whole line
-  // ("Mediterranean (hot summer)") rather than being cut.
-  const [wide, setWide] = useState(false);
+  // A line that doesn't fit half the width ("Mediterranean (hot summer)"):
+  // first the card takes more of its line, then, if that's not enough, the
+  // whole line - never cut.
+  const [grow, setGrow] = useState(0);
   useLayoutEffect(() => {
     const cell = cellRef.current;
-    if (!cell || wide) return;
-    if ([...cell.querySelectorAll("p")].some((p) => p.clientWidth > 0 && p.scrollWidth > p.clientWidth + 1)) setWide(true);
-  });
+    if (!cell || grow >= 2) return;
+    // Measured now, and again whenever the card's width changes (a panel
+    // still opening, a turned phone).
+    const check = () => {
+      if ([...cell.querySelectorAll("p")].some((p) => p.clientWidth > 0 && p.scrollWidth > p.clientWidth + 1)) setGrow((g) => Math.min(2, g + 1));
+    };
+    check();
+    const watch = new ResizeObserver(check);
+    watch.observe(cell);
+    return () => watch.disconnect();
+  }, [grow]);
   const showOnMap = useShowOnMap();
   const mappable = !!(showOnMap && row.mapKind && !row.noData);
   const coloured = !!row.colorClass && row.colorClass !== "text-ink-500" && !row.noData;
@@ -38,7 +47,8 @@ function StatCell({ row }: { row: KpiRow }) {
       ref={cellRef}
       data-kpi-cell
       className={cn(
-        wide && "col-span-2",
+        // On its own on a line, it keeps half of it unless it needs more.
+        grow === 0 ? (alone ? "w-[calc(50%-4px)] flex-none" : "flex-1 basis-0") : grow === 1 && !alone ? "flex-[1.9_1_0%]" : "basis-full",
         "relative min-w-0 overflow-hidden rounded-xl border border-ink-900/[0.07] bg-surface py-2 pl-2.5 pr-1.5 shadow-[0_1px_2px_rgba(30,26,22,0.04)] transition-colors",
         mappable ? "cursor-pointer group hover:border-piltri-amber/40" : "cursor-default"
       )}
@@ -65,14 +75,16 @@ function StatCell({ row }: { row: KpiRow }) {
   );
 }
 
-/** Two cards a line, in a tight grid; a card whose figure is a few words
- *  ("Mediterranean (hot summer)") takes the whole line rather than being
- *  cut, and the others close up around it. */
+/** Two cards a line, a linked pair side by side (pairKpiRows). */
 function StatGrid({ rows }: { rows: KpiRow[] }) {
   return (
-    <div className="grid grid-flow-row-dense grid-cols-2 gap-2">
-      {rows.map((row) => (
-        <StatCell key={row.label} row={row} />
+    <div className="flex flex-col gap-2">
+      {pairKpiRows(rows).map((line) => (
+        <div key={line.map((r) => r.label).join("|")} className="flex flex-wrap gap-2">
+          {line.map((row) => (
+            <StatCell key={row.label} row={row} alone={line.length === 1} />
+          ))}
+        </div>
       ))}
     </div>
   );
