@@ -66,7 +66,7 @@ export default function ExploreLandingPage() {
              *  (2026-12-02, owner) - the name and the facts fill
              *  the space above it, down to it: half the screen, less the
              *  search's margin and half its height. */}
-            <div className="max-sm:flex max-sm:min-h-[calc(50dvh-clamp(16px,3.2dvh,32px)-clamp(25px,4.2dvh,34px))] max-sm:flex-col max-sm:justify-end">
+            <div className="max-sm:flex max-sm:min-h-[calc(42dvh-clamp(16px,3.2dvh,32px)-clamp(25px,4.2dvh,34px))] max-sm:flex-col max-sm:justify-end">
             <h1
               className={cn(
                 "font-serif text-[length:min(clamp(34px,6.9dvh,62px),12.8vw)] leading-[0.98] tracking-[-0.015em] text-ink-900 sm:text-6xl xl:text-7xl",
