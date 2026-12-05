@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Flag } from "@/components/ui/Flag";
 import { ClimateChart } from "@/components/explore/ClimateChart";
 import { KpiInfoButton, type KpiInfoHandle } from "@/components/explore/KpiInfo";
 import { useShowOnMap } from "@/components/explore/ShowOnMap";
@@ -9,49 +10,67 @@ import { borrowedFiguresFrom, buildKpiRows, noSectionDataNote, splitKpiRowsByTie
 import { useUnitPreferences } from "@/lib/unitPreferences";
 import type { CityExploreData, SectionKey } from "@/lib/types";
 
-/** Value over label, both shown in full (wrapping if they must). The small
- *  "i" sits at the same spot in every cell, top right, so they line up
- *  down each column; it explains the metric - definition, colour guide and
- *  source - on hover, and tapping anywhere on the cell opens it on a phone.
- *  On the city page, a Yes/No or distance figure (row.mapKind) instead
- *  shows its place on the map when tapped - marked by a small pin. */
+/** Each figure in its own small card (2026-12-05, owner: "boxes style,
+ *  more delimited"): the name on top, the figure below it, large, in its
+ *  colour - with a thin bar of the same colour down the card's left edge
+ *  for a figure that's better or worse (none for a plain fact). One line
+ *  each: what doesn't fit ends in "..." and is in full on hover and in the
+ *  "i". The "i" sits top right in every card; it explains the metric -
+ *  definition, colour guide and source - on hover, and tapping anywhere on
+ *  the card opens it on a phone. On the city page, a figure with a place
+ *  (row.mapKind) instead shows it on the map when tapped. */
 function StatCell({ row }: { row: KpiRow }) {
   const info = useRef<KpiInfoHandle>(null);
+  const cellRef = useRef<HTMLDivElement>(null);
+  // A line that doesn't fit half the width: the card takes the whole line
+  // ("Mediterranean (hot summer)") rather than being cut.
+  const [wide, setWide] = useState(false);
+  useLayoutEffect(() => {
+    const cell = cellRef.current;
+    if (!cell || wide) return;
+    if ([...cell.querySelectorAll("p")].some((p) => p.clientWidth > 0 && p.scrollWidth > p.clientWidth + 1)) setWide(true);
+  });
   const showOnMap = useShowOnMap();
   const mappable = !!(showOnMap && row.mapKind && !row.noData);
+  const coloured = !!row.colorClass && row.colorClass !== "text-ink-500" && !row.noData;
   return (
     <div
+      ref={cellRef}
       data-kpi-cell
-      className={cn("min-w-0 flex items-start gap-1.5", mappable ? "cursor-pointer group" : "cursor-default")}
+      className={cn(
+        wide && "col-span-2",
+        "relative min-w-0 overflow-hidden rounded-xl border border-ink-900/[0.07] bg-surface py-2 pl-3 pr-1.5 shadow-[0_1px_2px_rgba(30,26,22,0.04)] transition-colors",
+        mappable ? "cursor-pointer group hover:border-piltri-amber/40" : "cursor-default"
+      )}
       title={mappable ? "Show on the map" : undefined}
       onClick={() => (mappable ? showOnMap!(row) : info.current?.toggle())}
     >
-      <div className="min-w-0 flex-1">
-        <p className={cn("text-xs font-medium leading-tight break-words", row.colorClass ?? "text-ink-900")}>
-          {/* On the map: the value itself reads as a link - dotted underline,
-           *  solid on hover (2026-10-14, on request: on the result, not the
-           *  title). */}
-          <span className={cn(mappable && "underline decoration-dotted decoration-1 underline-offset-[3px] group-hover:decoration-solid")}>{row.value}</span>
-          {/* The space lets a long suffix drop to its own line whole. */}
-          {row.valueSuffix && (
-            <>
-              {" "}
-              <span className="text-[10px] font-normal whitespace-nowrap">{row.valueSuffix}</span>
-            </>
-          )}
+      {coloured && <span aria-hidden className={cn("absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-current", row.colorClass)} />}
+      <div className="flex items-start gap-1">
+        <p className="min-w-0 flex-1 truncate text-[11px] leading-4 text-ink-500" title={row.label}>
+          {row.label}
         </p>
-        <p className="text-[10px] text-ink-500 leading-tight break-words">{row.label}</p>
-        {row.note && <p className="text-[10px] text-ink-300 leading-tight break-words">{row.note}</p>}
+        <KpiInfoButton ref={info} row={row} className="flex-shrink-0" />
       </div>
-      <KpiInfoButton ref={info} row={row} className="mt-px" />
+      <p
+        className={cn("mt-0.5 truncate text-[15px] font-semibold leading-5 tabular-nums tracking-[-0.01em]", row.colorClass ?? "text-ink-900", row.noData && "text-[13px] font-medium text-ink-300")}
+        title={[row.value, row.valueSuffix, row.note].filter(Boolean).join(" ")}
+      >
+        {/* On the map: the value reads as a link - dotted underline, solid on hover. */}
+        <span className={cn(mappable && "underline decoration-dotted decoration-1 underline-offset-[3px] group-hover:decoration-solid")}>{row.value}</span>
+        {row.valueSuffix && <span className="ml-1 text-[11px] font-normal tracking-normal text-ink-500">{row.valueSuffix}</span>}
+      </p>
+      {row.note && <p className="truncate text-[10.5px] leading-4 text-ink-300">{row.note}</p>}
     </div>
   );
 }
 
-/** Two per line, so every label and value fits in full. */
+/** Two cards a line, in a tight grid; a card whose figure is a few words
+ *  ("Mediterranean (hot summer)") takes the whole line rather than being
+ *  cut, and the others close up around it. */
 function StatGrid({ rows }: { rows: KpiRow[] }) {
   return (
-    <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+    <div className="grid grid-flow-row-dense grid-cols-2 gap-2">
       {rows.map((row) => (
         <StatCell key={row.label} row={row} />
       ))}
@@ -82,11 +101,11 @@ export function SectionDetail({
   const noDataNote = noSectionDataNote(section, data);
 
   return (
-    <div className={cn("bg-piltri-amber-tint/40 px-4 py-2.5", bordered && "border-t border-piltri-amber/20", className)}>
+    <div className={cn("bg-piltri-amber-tint/40 px-3 py-3", bordered && "border-t border-piltri-amber/20", className)}>
       {noDataNote && <p className="text-[11px] leading-snug text-ink-500 mb-2">{noDataNote}</p>}
       {hasCity && (
         <div>
-          <p className="font-serif font-semibold text-xs text-black leading-tight mb-1">{data.cityName}</p>
+          <p className="mb-1.5 font-serif text-[13px] font-semibold leading-tight text-ink-900">{data.cityName}</p>
           <StatGrid rows={cityRows} />
           {section === "climate" && data.climate.monthly && (
             <div className="mt-3 mx-auto max-w-[280px]">
@@ -97,9 +116,10 @@ export function SectionDetail({
       )}
 
       {hasCountry && (
-        <div className={cn(hasCity && "mt-2 pt-1.5 border-t border-piltri-amber/20")}>
-          <p className="font-serif font-semibold text-xs text-black leading-tight mb-1">
+        <div className={cn(hasCity && "mt-3 pt-2.5 border-t border-piltri-amber/20")}>
+          <p className="mb-1.5 flex flex-wrap items-center gap-x-1.5 font-serif text-[13px] font-semibold leading-tight text-ink-900">
             {data.country}
+            <Flag code={data.countryCode} />
             {borrowedFiguresFrom(section, data) && (
               <span className="font-sans font-normal text-[10px] text-ink-500"> · figures for {borrowedFiguresFrom(section, data)}</span>
             )}

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { EyeIcon, IconResources, PlusIcon } from "@/components/ui/icons";
 import { cn } from "@/lib/cn";
 import { Collapse } from "@/components/ui/Collapse";
+import { Flag } from "@/components/ui/Flag";
 import { SaveHeart } from "@/components/explore/SaveHeart";
 import { PlaceSummaryLine } from "@/components/explore/PlaceSummaryLine";
 import { hasSource } from "@/lib/kpiRows";
@@ -17,6 +18,8 @@ import type { CityExploreData, DemographicsFields, SectionKey } from "@/lib/type
 interface CityHeaderProps {
   cityName: string;
   country: string;
+  /** For the small flag beside the country's name (2026-12-05, owner). */
+  countryCode?: string;
   piltriScore: number;
   /** Population/language snapshot — shown as a compact stat grid next to
    *  the name rather than a scored section (see lib/types.ts SectionKey).
@@ -118,6 +121,7 @@ const CITY_TREND_LABEL = "Projected growth (2020-25)";
 export function CityHeader({
   cityName,
   country,
+  countryCode,
   piltriScore,
   demographics,
   compareHref,
@@ -392,7 +396,10 @@ export function CityHeader({
         // room comes from the slimmer score line below.
         <Collapse open={!hideCountry}>
           <div className="mt-1 rounded-lg bg-surface-muted px-2.5 py-0.5 border-l-2 border-piltri-amber">
-            <p className="font-serif text-sm text-piltri-amber-dark leading-tight">{country}</p>
+            <p className="flex items-center gap-1.5 font-serif text-sm text-piltri-amber-dark leading-tight">
+              <span className="min-w-0 truncate">{country}</span>
+              <Flag code={countryCode} />
+            </p>
             <div className={STAT_GRID}>
               {countryStats.map((stat) => (
                 <StatCell key={stat.label} stat={stat} />

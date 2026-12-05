@@ -730,6 +730,7 @@ function CityContent() {
                 <CityHeader
                   cityName={data.cityName}
                   country={data.country}
+                  countryCode={data.countryCode}
                   piltriScore={displayedScore}
                   demographics={data.demographics}
                   compareHref={compareHref}

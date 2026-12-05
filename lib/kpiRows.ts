@@ -1,4 +1,4 @@
-import { AIRPORT_REACH_KM, AMENITY_RATIOS, CRIME_VS_NATIONAL, driveMinutes, formatDriveTime, NEARNESS, RANGES, residentsWithin5km } from "@/lib/dataset/assemble";
+import { AIRPORT_REACH_KM, AMENITY_RATIOS, CRIME_VS_NATIONAL, NEARNESS, RANGES, residentsWithin5km } from "@/lib/dataset/assemble";
 import { legendOf, TIER_CLASS, tierOf, type LegendLine, type NumericScale, type Tier } from "@/lib/colorScales";
 import { formatCurrency, formatDistanceKm, formatTemperature, type UnitPreferences } from "@/lib/unitPreferences";
 import { KOPPEN_LABELS } from "@/lib/data-sources/koppen";
@@ -167,9 +167,6 @@ const SCALES = {
   personalTax: { kind: "lower", ...RANGES.personalTax },
 } satisfies Record<string, NumericScale>;
 
-/** Beyond this straight-line distance a drive-time estimate isn't shown
- *  (~6 hours; often across water, or better flown). */
-const MAX_DRIVE_KM = 500;
 
 const WB = (code: string) => `World Bank, World Development Indicators (${code}), latest year available`;
 const WGI = "World Bank, Worldwide Governance Indicators";
@@ -527,7 +524,7 @@ export function buildKpiRows(section: SectionKey, data: CityExploreData, prefs: 
               };
               return e.businessesPer1k == null
                 ? missing("Businesses", "city", about)
-                : scored("Businesses", e.businessesPer1k, num(e.businessesPer1k, 1), "city", { kind: "ratio", cap: AMENITY_RATIOS.businesses.cap }, (n) => `${num(n, 1)} per 1,000 residents`, about, "per 1,000 residents");
+                : scored("Businesses", e.businessesPer1k, num(e.businessesPer1k, 1), "city", { kind: "ratio", cap: AMENITY_RATIOS.businesses.cap }, (n) => `${num(n, 1)} per 1,000 residents`, about, "per 1k people");
             })(),
         e.gdpUsd != null
           ? scored("GDP", e.gdpUsd, formatGdpUsd(e.gdpUsd), "country", SCALES.gdp, formatGdpUsd, {
@@ -541,7 +538,7 @@ export function buildKpiRows(section: SectionKey, data: CityExploreData, prefs: 
               source: WB("NY.GDP.MKTP.CD"),
             })
           : null,
-        scoredOrMissing("Economic growth (5yr GDP)", e.economicGrowth5yrGdpPct, signedPct, "country", SCALES.gdpGrowth, signedPct, {
+        scoredOrMissing("GDP growth (5 yrs)", e.economicGrowth5yrGdpPct, signedPct, "country", SCALES.gdpGrowth, signedPct, {
           definition: "How much the economy has grown over roughly the last five years, after inflation.",
           source: WB("NY.GDP.MKTP.KD, constant 2015 US$"),
         }),
@@ -784,7 +781,7 @@ export function buildKpiRows(section: SectionKey, data: CityExploreData, prefs: 
             })
           : null,
         c.climateReadinessScore != null
-          ? scored("Climate change readiness", c.climateReadinessScore, `${c.climateReadinessScore}`, "country", SCALES.score, String, {
+          ? scored("Climate readiness", c.climateReadinessScore, `${c.climateReadinessScore}`, "country", SCALES.score, String, {
               definition: "How well the country could cope with and adapt to climate change, 0-100 (higher is better prepared).",
               source: "Notre Dame Global Adaptation Initiative (ND-GAIN)",
             })
@@ -801,6 +798,8 @@ export function buildKpiRows(section: SectionKey, data: CityExploreData, prefs: 
         if (count == null) return null;
         const { per, cap } = AMENITY_RATIOS[ratioOf];
         const perText = `per ${per.toLocaleString()} residents`;
+        // Short in the card, so it fits on one line (2026-12-05).
+        const perShort = `per ${per >= 1000 ? `${per / 1000}k` : per} people`;
         const about = {
           definition:
             `${what} within 5 km of the centre, ${perText} of those 5 km` +
@@ -809,7 +808,7 @@ export function buildKpiRows(section: SectionKey, data: CityExploreData, prefs: 
         };
         return ratio == null
           ? missing(label, "pinned", about)
-          : scored(label, ratio, num(ratio, 1), "pinned", { kind: "ratio", cap }, (n) => `${num(n, 1)} ${perText}`, about, perText);
+          : scored(label, ratio, num(ratio, 1), "pinned", { kind: "ratio", cap }, (n) => `${num(n, 1)} ${perText}`, about, perShort);
       };
       const speedRow = (label: string, mbps: number | null, radiusKm: number | null, scale: NumericScale, kind: string): KpiRow | null => {
         if (mbps == null) return null;
@@ -837,13 +836,8 @@ export function buildKpiRows(section: SectionKey, data: CityExploreData, prefs: 
               definition: `The average ${subject} score of 15-year-olds in the OECD's PISA test. Only countries that take part have a score.`,
               source: "OECD PISA, via " + WB(`LO.PISA.${subject === "mathematics" ? "MAT" : subject === "reading" ? "REA" : "SCI"}`),
             });
-      // Distances, with an estimated drive time up to MAX_DRIVE_KM.
-      const driveNote =
-        " The drive time is an estimate from the straight-line distance, not a route: roads about 30% longer, ~30 km/h in town rising to ~100 km/h on longer trips.";
-      const byCar = (km: number) => {
-        const minutes = km >= 1 && km <= MAX_DRIVE_KM ? driveMinutes(km) : null;
-        return minutes != null ? `· ~${formatDriveTime(minutes)} by car` : undefined;
-      };
+      // Distances only - the time by car or on foot is on the map, by road
+      // (2026-12-05, owner: "only keep the distance, not the time").
       const distanceRow = (label: string, km: number | null, definition: string, source: string, mapKind: MapKind): KpiRow | null =>
         km == null
           ? null
@@ -851,8 +845,7 @@ export function buildKpiRows(section: SectionKey, data: CityExploreData, prefs: 
               label,
               distance(km),
               "pinned",
-              { definition: `${definition}${byCar(km) ? driveNote : ""} Whether closer is better depends on you, so it's shown in grey.`, source },
-              byCar(km)
+              { definition: `${definition} Whether closer is better depends on you, so it's shown in grey.`, source }
             ), mapKind);
       /** "Is there one in the city?" (2026-10-29, on request): Yes - in the
        *  city or within 1 km of its edge, or within 5 km of the centre where
@@ -878,9 +871,9 @@ export function buildKpiRows(section: SectionKey, data: CityExploreData, prefs: 
           // How many, not Yes/No (2026-11-21, owner: "the actual number").
           const definition =
             `How many there are of ${what} ${where}.` +
-            ` If there are none, the straight-line distance from the centre to the nearest one${!yes && nearestKm != null && byCar(nearestKm) ? `.${driveNote}` : "."}` +
+            ` If there are none, the straight-line distance from the centre to the nearest one.` +
             (kind === "university" ? " Open map data sometimes lists a university's separate campuses or faculties as several." : "");
-          const nearest = nearestKm != null ? `nearest ${distance(nearestKm)} ${byCar(nearestKm) ?? ""}`.trim() : `none within ${distance(500)}`;
+          const nearest = nearestKm != null ? `nearest ${distance(nearestKm)}` : `none within ${distance(500)}`;
           // A Yes from the line alone (a tram with no stop mapped - London's
           // Tramlink): nothing to show on the map yet (2026-11-06).
           const trackOnly = count === INSIDE_TRACK_ONLY;
@@ -918,7 +911,7 @@ export function buildKpiRows(section: SectionKey, data: CityExploreData, prefs: 
           return [trackOnly ? row : yes ? onMap(row, kind, "pin")! : nearestKm != null ? onMap(row, kind, "journey")! : row];
         });
       const rows: (KpiRow | null)[] = [
-        ratioRow("Restaurants, bars & cafés", l.restaurantsBarsPer1k, l.restaurantsBarsWithin5km, "restaurantsBars", "Places to eat and drink"),
+        ratioRow("Food & drink", l.restaurantsBarsPer1k, l.restaurantsBarsWithin5km, "restaurantsBars", "Restaurants, bars and cafés"),
         ratioRow("Parks", l.parksPer10k, l.parksWithin5km, "parks", "Parks and public gardens"),
         ratioRow("Cultural venues", l.culturalVenuesPer10k, l.culturalVenuesWithin5km, "cultural", "Museums, galleries, theatres and cinemas"),
         ratioRow("Family activities", l.familyActivitiesPer10k, l.familyActivitiesWithin5km, "family", "Playgrounds, zoos, aquariums and amusement or water parks"),
@@ -963,16 +956,17 @@ export function buildKpiRows(section: SectionKey, data: CityExploreData, prefs: 
         distanceRow("Nearest train station", l.distanceToTrainStationKm, "Straight-line distance to the nearest railway station.", "GeoNames and Overture Maps", "train"),
         ]),
         l.nearestLargeCity
-          ? onMap(neutral(
-              "Nearest large city",
-              `${l.nearestLargeCity.name}, ${distance(l.nearestLargeCity.km)}`,
-              "pinned",
+          ? onMap(
               {
-                definition: `The nearest other city of 500,000+ people, straight-line.${byCar(l.nearestLargeCity.km) ? driveNote : ""}`,
-                source: "GeoNames",
+                ...neutral("Nearest large city", distance(l.nearestLargeCity.km), "pinned", {
+                  definition: "The nearest other city of 500,000+ people, straight-line.",
+                  source: "GeoNames",
+                }),
+                // The figure, then the city's name under it - one line each.
+                note: l.nearestLargeCity.name,
               },
-              byCar(l.nearestLargeCity.km)
-            ), "large")
+              "large"
+            )
           : null,
         distanceRow("Distance to capital city", l.distanceToCapitalKm, "Straight-line distance to the national capital.", "GeoNames", "capital"),
       ];
