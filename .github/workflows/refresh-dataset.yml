@@ -26,6 +26,8 @@ jobs:
       PIPELINE_CACHE_DIR: ${{ github.workspace }}/.pipeline-cache
       # Parallel downloads for the Overture extracts (S3 throughput is per connection).
       OVERTURE_WORKERS: "4"
+      # Spain's statistics office leaves its intermediate certificate out (2026-12-07).
+      NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/pipeline/certs/fnmt-ac-componentes.pem
       NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
