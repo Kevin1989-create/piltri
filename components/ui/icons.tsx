@@ -85,6 +85,17 @@ export function FilterIcon(props: SVGProps<SVGSVGElement>) {
 }
 
 /** A question in a speech bubble - "Find your Piltri", the quiz (2026-11-14). */
+/** Two cards, one swiped aside - the Swipe game (2026-12-07). */
+export function SwipeIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" {...props}>
+      <rect x="4" y="5" width="11" height="15" rx="2.2" />
+      <path d="M17.2 6.4l2.1.6a1.8 1.8 0 011.3 2.2l-2.7 9.9a1.8 1.8 0 01-1.9 1.3" />
+      <path d="M9.5 15.2s-2.6-1.6-2.6-3.3a1.4 1.4 0 012.6-.8 1.4 1.4 0 012.6.8c0 1.7-2.6 3.3-2.6 3.3z" />
+    </svg>
+  );
+}
+
 export function QuizIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" {...props}>

@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ComponentType, type SVGProps } from "react";
 import { cn } from "@/lib/cn";
-import { HeartIcon, QuizIcon, TrophyIcon } from "@/components/ui/icons";
+import { HeartIcon, QuizIcon, SwipeIcon, TrophyIcon } from "@/components/ui/icons";
 
 /** Icons by name: a server page can't hand components to a client one. */
-const ICONS: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = { quiz: QuizIcon, trophy: TrophyIcon, heart: HeartIcon };
+const ICONS: Record<string, ComponentType<SVGProps<SVGSVGElement>>> = { quiz: QuizIcon, swipe: SwipeIcon, trophy: TrophyIcon, heart: HeartIcon };
 
 export interface Way {
   href: string;
@@ -14,8 +14,10 @@ export interface Way {
   icon: string;
 }
 
-/** From one card's centre to the next, as a share of the screen's width. */
-const SPACING_VW = 0.33;
+/** From one card's centre to the next, as a share of a card's width -
+ *  a card being --card-w wide: 38% of a phone's width, 200px at most
+ *  (2026-12-07, owner: the carousel on the laptop too). */
+const SPACING = 0.87;
 /** A swipe this fast (cards per ms) turns one card even when short. */
 const FLICK = 0.0006;
 const TURN_MS = 380;
@@ -31,7 +33,7 @@ function look(d: number) {
   // Fades as it turns away; gone before it wraps round.
   const fade = a <= 1.2 ? 1 - a * 0.45 : Math.max(0, 0.46 * (1 - (a - 1.2) / 0.6));
   return {
-    transform: `translateX(${(d * SPACING_VW * 100).toFixed(3)}vw) perspective(700px) rotateY(${(-Math.max(-1.6, Math.min(1.6, d)) * 38).toFixed(2)}deg) scale(${(1 - Math.min(a, 1) * 0.2).toFixed(3)})`,
+    transform: `translateX(calc(${(d * SPACING).toFixed(4)} * var(--card-w))) perspective(700px) rotateY(${(-Math.max(-1.6, Math.min(1.6, d)) * 38).toFixed(2)}deg) scale(${(1 - Math.min(a, 1) * 0.2).toFixed(3)})`,
     opacity: fade.toFixed(3),
     zIndex: String(20 - Math.round(a * 4)),
     visibility: fade <= 0 ? "hidden" : "visible",
@@ -63,7 +65,7 @@ export function WaysCarousel({ ways, start = 1 }: { ways: Way[]; start?: number 
   const dragged = useRef(false);
   const [front, setFront] = useState(start);
 
-  const spacing = () => (typeof window === "undefined" ? 130 : window.innerWidth * SPACING_VW);
+  const spacing = () => (cardRefs.current[0]?.offsetWidth ?? 140) * SPACING;
 
   const paint = () => {
     const p = pos.current;
@@ -123,7 +125,11 @@ export function WaysCarousel({ ways, start = 1 }: { ways: Way[]; start?: number 
       if (Math.abs(dx) < 6) return;
       g.moved = true;
       dragged.current = true;
-      ringRef.current?.setPointerCapture(e.pointerId);
+      try {
+        ringRef.current?.setPointerCapture(e.pointerId);
+      } catch {
+        // No pointer to hold: the turn still follows it.
+      }
     }
     const now = performance.now();
     const next = g.pos - dx / spacing();
@@ -149,8 +155,22 @@ export function WaysCarousel({ ways, start = 1 }: { ways: Way[]; start?: number 
     turnTo(target);
   };
 
+  // On a laptop, arrows either side as well (a mouse doesn't swipe).
+  const arrow = "absolute top-1/2 z-30 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-ink-900/10 bg-surface/90 text-ink-700 shadow-[0_4px_14px_-6px_rgba(30,26,22,0.3)] backdrop-blur transition-colors hover:border-piltri-amber/50 hover:text-piltri-amber sm:flex";
+
   return (
     <div className="w-full">
+      <div className="relative">
+      <button type="button" aria-label="Previous" onClick={() => turnTo(Math.round(pos.current) - 1)} className={cn(arrow, "left-0")}>
+        <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M12 4l-6 6 6 6" />
+        </svg>
+      </button>
+      <button type="button" aria-label="Next" onClick={() => turnTo(Math.round(pos.current) + 1)} className={cn(arrow, "right-0")}>
+        <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M8 4l6 6-6 6" />
+        </svg>
+      </button>
       <div
         ref={ringRef}
         role="group"
@@ -165,7 +185,7 @@ export function WaysCarousel({ ways, start = 1 }: { ways: Way[]; start?: number 
           if (e.key === "ArrowLeft") turnTo(Math.round(pos.current) - 1);
           if (e.key === "ArrowRight") turnTo(Math.round(pos.current) + 1);
         }}
-        className="relative grid touch-pan-y select-none justify-items-center py-6 -my-3 [mask-image:linear-gradient(to_right,transparent,black_14%,black_86%,transparent)] [&>*]:[grid-area:1/1]"
+        className="relative grid touch-pan-y select-none [--card-w:min(38vw,200px)] justify-items-center py-6 -my-3 [mask-image:linear-gradient(to_right,transparent,black_14%,black_86%,transparent)] [&>*]:[grid-area:1/1]"
       >
         {cards.map(({ href, title, icon, k }) => {
           const Icon = ICONS[icon] ?? QuizIcon;
@@ -195,7 +215,7 @@ export function WaysCarousel({ ways, start = 1 }: { ways: Way[]; start?: number 
                 }
               }}
               className={cn(
-                "group relative flex w-[38vw] flex-col items-center justify-center rounded-2xl border border-ink-900/[0.07] bg-surface px-2 py-[clamp(12px,2.2dvh,20px)] text-center",
+                "group relative flex w-[var(--card-w)] cursor-pointer flex-col items-center justify-center rounded-2xl border border-ink-900/[0.07] bg-surface px-2 py-[clamp(12px,2.2dvh,20px)] text-center",
                 "shadow-[0_1px_2px_rgba(30,26,22,0.05),0_16px_34px_-18px_rgba(150,96,15,0.45)] outline-none will-change-transform [-webkit-tap-highlight-color:transparent]",
                 "focus-visible:ring-2 focus-visible:ring-piltri-amber/40",
                 isFront && "border-piltri-amber/30"
@@ -208,6 +228,7 @@ export function WaysCarousel({ ways, start = 1 }: { ways: Way[]; start?: number 
             </Link>
           );
         })}
+      </div>
       </div>
       {/* Where you are in the turn; each dot turns to its way. */}
       <div className="mt-1 flex justify-center gap-1.5">

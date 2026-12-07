@@ -1,12 +1,12 @@
 import Link from "next/link";
-import type { ComponentType, SVGProps } from "react";
+
 import { NavBar } from "@/components/ui/NavBar";
 import { SearchBar } from "@/components/ui/SearchBar";
 import { DailyPicks } from "@/components/ui/DailyPicks";
 import { WaysCarousel } from "@/components/ui/WaysCarousel";
 import { ContourBackdrop } from "@/components/ui/ContourBackdrop";
 import { PAGE_GUTTER, PAGE_WIDTH } from "@/components/ui/PageShell";
-import { FilterIcon, HeartIcon, QuizIcon, TrophyIcon } from "@/components/ui/icons";
+import { FilterIcon } from "@/components/ui/icons";
 import { manifest } from "@/lib/dataset/files";
 import { leaderboardsUrl, savedUrl, searchUrl, SETTINGS_URL, sourcesUrl } from "@/lib/urls";
 import { cn } from "@/lib/cn";
@@ -26,10 +26,11 @@ import { cn } from "@/lib/cn";
  *  the screen's height; on phones every size follows the screen's height
  *  (dvh), so it fills a tall phone and still fits a short one. */
 
-const WAYS_IN: { href: string; title: string; icon: string; Icon: ComponentType<SVGProps<SVGSVGElement>> }[] = [
-  { href: "/quiz", title: "Take a quiz", icon: "quiz", Icon: QuizIcon },
-  { href: leaderboardsUrl(), title: "Leaderboards", icon: "trophy", Icon: TrophyIcon },
-  { href: savedUrl(), title: "Saved", icon: "heart", Icon: HeartIcon },
+// Swipe in place of the quiz (2026-12-07, owner).
+const WAYS_IN: { href: string; title: string; icon: string }[] = [
+  { href: "/swipe", title: "Swipe places", icon: "swipe" },
+  { href: leaderboardsUrl(), title: "Leaderboards", icon: "trophy" },
+  { href: savedUrl(), title: "Saved", icon: "heart" },
 ];
 
 export default function ExploreLandingPage() {
@@ -99,9 +100,9 @@ export default function ExploreLandingPage() {
                   href={`${searchUrl()}?filters=open`}
                   aria-label="Advanced search: filter by region, size, climate, what's near"
                   title="Advanced search"
-                  className="flex w-[clamp(50px,8.4dvh,68px)] flex-shrink-0 flex-col items-center justify-center gap-0.5 rounded-2xl border border-ink-900/[0.16] bg-surface text-piltri-amber shadow-[0_1px_2px_rgba(30,26,22,0.06),0_14px_36px_-12px_rgba(150,96,15,0.35)] outline-none transition-colors hover:border-piltri-amber/60 hover:bg-piltri-amber-tint focus-visible:ring-2 focus-visible:ring-piltri-amber/40 sm:w-16"
+                  className="flex w-[clamp(50px,8.4dvh,68px)] flex-shrink-0 flex-col items-center justify-center gap-0.5 rounded-2xl border border-ink-900/[0.16] bg-surface text-piltri-amber shadow-[0_1px_2px_rgba(30,26,22,0.06),0_14px_36px_-12px_rgba(150,96,15,0.35)] outline-none transition-colors hover:border-piltri-amber/60 hover:bg-piltri-amber-tint focus-visible:ring-2 focus-visible:ring-piltri-amber/40 sm:w-14"
                 >
-                  <FilterIcon aria-hidden className="h-5 w-5 sm:h-6 sm:w-6" />
+                  <FilterIcon aria-hidden className="h-5 w-5" />
                   <span className="text-[10px] font-medium leading-none text-ink-700">Filters</span>
                 </Link>
               </div>
@@ -120,32 +121,11 @@ export default function ExploreLandingPage() {
           <div className="flex w-full flex-col items-center justify-center max-sm:flex-1 sm:mt-7 [@media(max-height:700px)]:sm:mt-5">
 
             {/* The three ways in, side by side, centred inside. */}
-            <nav aria-label="Ways in" className="w-full sm:max-w-md">
-            {/* Phones: a turning carousel, Leaderboards in front (2026-12-03, owner). */}
-            <div className="sm:hidden">
-              <WaysCarousel ways={WAYS_IN.map(({ href, title, icon }) => ({ href, title, icon }))} start={1} />
-            </div>
-            <ul className="hidden sm:grid grid-cols-3 gap-[clamp(8px,1.4dvh,14px)] sm:gap-4">
-              {WAYS_IN.map(({ href, title, Icon }) => (
-                <li key={href} className="min-w-0">
-                  <Link
-                    href={href}
-                    className={cn(
-                      "group flex h-full flex-col items-center justify-start rounded-2xl border border-ink-900/[0.07] bg-surface/90 px-1.5 py-[clamp(8px,1.5dvh,14px)] text-center shadow-[0_1px_2px_rgba(30,26,22,0.04),0_10px_30px_-18px_rgba(150,96,15,0.35)] backdrop-blur-sm",
-                      "outline-none transition-[border-color,box-shadow,transform] duration-200 sm:px-2.5 sm:py-4",
-                      "hover:-translate-y-0.5 hover:border-piltri-amber/40 hover:shadow-[0_14px_34px_-14px_rgba(150,96,15,0.4)] active:bg-piltri-amber-tint focus-visible:ring-2 focus-visible:ring-piltri-amber/40",
-                      "[@media(max-height:700px)]:sm:py-3"
-                    )}
-                  >
-                    <span className="flex h-[clamp(26px,3.9dvh,32px)] w-[clamp(26px,3.9dvh,32px)] items-center justify-center rounded-lg bg-piltri-amber-tint text-piltri-amber transition-colors group-hover:bg-piltri-amber group-hover:text-white sm:h-8 sm:w-8">
-                      <Icon aria-hidden className="h-4 w-4" />
-                    </span>
-                    <span className="mt-[clamp(5px,1dvh,9px)] block whitespace-nowrap text-[length:min(clamp(12.5px,1.9dvh,14px),3.5vw)] font-medium leading-tight text-ink-900 sm:mt-1.5 sm:text-sm">{title}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
+            <nav aria-label="Ways in" className="w-full sm:max-w-lg">
+              {/* A turning carousel, Leaderboards in front - on a phone
+               *  (2026-12-03, owner) and on a laptop (2026-12-07, owner). */}
+              <WaysCarousel ways={WAYS_IN} start={1} />
+            </nav>
           </div>
         </div>
       </div>
