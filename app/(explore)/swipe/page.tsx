@@ -309,7 +309,7 @@ export default function SwipePage() {
       {stage === "questions" && question && (
         <section className="relative mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center px-5 pb-10 text-center">
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-piltri-amber">
-            Swipe places · {step + 1} of {SWIPE_QUESTIONS.length}
+            Swipe away · {step + 1} of {SWIPE_QUESTIONS.length}
           </p>
           <h1 className="mt-3 font-serif text-[length:min(9vw,44px)] leading-tight text-ink-900">{question.title}</h1>
           <p className="mt-2 text-sm text-ink-500">{question.subtitle}</p>

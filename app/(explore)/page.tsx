@@ -28,7 +28,7 @@ import { cn } from "@/lib/cn";
 
 // Swipe in place of the quiz (2026-12-07, owner).
 const WAYS_IN: { href: string; title: string; icon: string }[] = [
-  { href: "/swipe", title: "Swipe places", icon: "swipe" },
+  { href: "/swipe", title: "Swipe away", icon: "swipe" },
   { href: leaderboardsUrl(), title: "Leaderboards", icon: "trophy" },
   { href: savedUrl(), title: "Saved", icon: "heart" },
 ];
