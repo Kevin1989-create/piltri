@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from "fs";
+import { gunzipSync } from "zlib";
 import path from "path";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { cached, downloadOnce, fetchWithRetry, log, pointsKey, unzipOnce, WORK_DIR } from "./util";
@@ -177,13 +178,40 @@ export function normName(name: string): string {
     .trim();
 }
 
-async function loadRegions(): Promise<Region[]> {
-  const csv = await downloadOnce(OECD_GDP, "oecd-regional-real-gdp.csv");
-  const structure = await (await fetchWithRetry(OECD_STRUCTURE, { headers: { accept: "application/vnd.sdmx.structure+json" } })).json();
-  const regional = structure.data.codelists.find((c: { id: string }) => c.id === "CL_REGIONAL");
-  const nameOf = new Map<string, string>(regional.codes.map((c: { id: string; name: string }) => [c.id, c.name]));
+/** One of the OECD's regional files - or, when its server fails (2026-12-05
+ *  and 07: "500 Internal Server Error" every time), the copy saved in
+ *  pipeline/static (2026-11-20/22; figures that change once a year), so the
+ *  regional figures aren't left out of a refresh. */
+async function oecdOrSaved<T>(what: string, fetchIt: () => Promise<T>, saved: string, parse: (text: string) => T): Promise<T> {
+  try {
+    return await fetchIt();
+  } catch (err) {
+    const message = `OECD ${what} unavailable (${String(err).slice(0, 200)}) - using the saved copy`;
+    log("regional", `WARNING: ${message}`);
+    if (process.env.GITHUB_ACTIONS) console.log(`::warning title=Regional figures::${message.replace(/\s+/g, " ")}`);
+    return parse(gunzipSync(readFileSync(path.join(__dirname, "static", saved))).toString("utf8"));
+  }
+}
 
-  const rows = parseCsv(readFileSync(csv, "utf8"));
+async function loadRegions(): Promise<Region[]> {
+  const csvText = await oecdOrSaved(
+    "regional GDP",
+    async () => readFileSync(await downloadOnce(OECD_GDP, "oecd-regional-real-gdp.csv"), "utf8"),
+    "oecd-regional-real-gdp.csv.gz",
+    (t) => t
+  );
+  const nameOf = await oecdOrSaved(
+    "region names",
+    async () => {
+      const structure = await (await fetchWithRetry(OECD_STRUCTURE, { headers: { accept: "application/vnd.sdmx.structure+json" } })).json();
+      const regional = structure.data.codelists.find((c: { id: string }) => c.id === "CL_REGIONAL");
+      return new Map<string, string>(regional.codes.map((c: { id: string; name: string }) => [c.id, c.name]));
+    },
+    "oecd-region-names.json.gz",
+    (t) => new Map<string, string>(Object.entries(JSON.parse(t) as Record<string, string>))
+  );
+
+  const rows = parseCsv(csvText);
   const h = rows[0];
   const col = (n: string) => h.indexOf(n);
   const [cLevel, cArea, cYear, cValue, cCountry, cStatus] = ["TERRITORIAL_LEVEL", "REF_AREA", "TIME_PERIOD", "OBS_VALUE", "COUNTRY", "OBS_STATUS"].map(col);
@@ -257,7 +285,14 @@ export interface RegionalWealth {
 /** OECD region code -> latest year (2021+) with GDP per person in both units. */
 type PerHead = { year: number; local: number; ppp: number; localByYear: Map<number, number>; totalByYear: Map<number, number> };
 async function loadPerHead(): Promise<Map<string, PerHead>> {
-  const rows = parseCsv(readFileSync(await downloadOnce(OECD_GDP_PER_HEAD, "oecd-regional-gdp-per-head-v2.csv"), "utf8"));
+  const rows = parseCsv(
+    await oecdOrSaved(
+      "regional GDP per person",
+      async () => readFileSync(await downloadOnce(OECD_GDP_PER_HEAD, "oecd-regional-gdp-per-head-v2.csv"), "utf8"),
+      "oecd-regional-gdp-per-head.csv.gz",
+      (t) => t
+    )
+  );
   const h = rows[0];
   const [cArea, cYear, cValue, cStatus, cUnit] = ["REF_AREA", "TIME_PERIOD", "OBS_VALUE", "OBS_STATUS", "UNIT_MEASURE"].map((n) => h.indexOf(n));
   const byArea = new Map<string, Map<number, { local?: number; ppp?: number; total?: number }>>();
