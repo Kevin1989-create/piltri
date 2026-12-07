@@ -6,7 +6,7 @@ import { DuckDBInstance } from "@duckdb/node-api";
 import { haversineKm } from "@/lib/geo";
 import { decodeBoundary, type EncodedBoundary } from "@/lib/dataset/schema";
 import { englandWalesNeighbourhoods, inside, neighbourhoodsInside } from "./crime";
-import { cached, downloadOnce, fetchWithRetry, log, pointsKey, unzipOnce, WORK_DIR } from "./util";
+import { cached, downloadOnce, fetchWithRetry, isolated, log, pointsKey, unzipOnce, WORK_DIR } from "./util";
 
 /**
  * Is the local economy thriving? (2026-11-22, owner: "a succession of
@@ -730,18 +730,18 @@ export async function sampleLocalEconomy(
       // Spain: GeoNames' admin3 is INE's municipality code.
       else if (c[8] === "ES" && /^\d{5}$/.test(c[12] ?? "")) esMunicipalityOf.set(Number(c[0]), c[12]);
     }
-    const us = places.some((p) => p.countryCode === "US") ? await loadUnitedStates() : null;
-    const usCreations = us ? await loadUsCreations() : null;
+    const us = places.some((p) => p.countryCode === "US") ? await isolated("US local economy", loadUnitedStates) : null;
+    const usCreations = us ? await isolated("US new businesses", loadUsCreations) : null;
     if (us) {
       // State postal code -> FIPS, from the gazetteer's codes.
       for (const [state, list] of Object.entries(us.places)) if (list[0]) stateFips.set(state, list[0].geoid.slice(0, 2));
     }
-    const fr = places.some((p) => FR_PLACES.has(p.countryCode)) ? await loadFrance() : null;
-    const frCreations = fr ? await loadFranceCreations() : null;
-    const nl = places.some((p) => p.countryCode === "NL") ? await loadNetherlands() : null;
-    const nlCreations = nl ? await loadNlCreations() : null;
-    const es = places.some((p) => p.countryCode === "ES") ? await loadSpain() : null;
-    const ca = places.some((p) => p.countryCode === "CA") ? await loadCanada() : null;
+    const fr = places.some((p) => FR_PLACES.has(p.countryCode)) ? await isolated("France local economy", loadFrance) : null;
+    const frCreations = fr ? await isolated("France new businesses", loadFranceCreations) : null;
+    const nl = places.some((p) => p.countryCode === "NL") ? await isolated("Netherlands local economy", loadNetherlands) : null;
+    const nlCreations = nl ? await isolated("Netherlands new businesses", loadNlCreations) : null;
+    const es = places.some((p) => p.countryCode === "ES") ? await isolated("Spain local economy", loadSpain) : null;
+    const ca = places.some((p) => p.countryCode === "CA") ? await isolated("Canada local economy", loadCanada) : null;
     // Canadian subdivisions by province and name.
     const caByName = new Map<string, string[]>();
     for (const [code, name] of Object.entries(ca?.names ?? {}))
@@ -755,8 +755,8 @@ export async function sampleLocalEconomy(
       const code = p.countryCode === "ES" ? esMunicipalityOf.get(p.geonameId) : undefined;
       if (code && (esMain.get(code) == null || p.population > places[esMain.get(code)!].population)) esMain.set(code, i);
     });
-    const gb = places.some((p) => p.countryCode === "GB") ? await loadEnglandWales() : null;
-    const gbCreations = gb ? await loadGbCreations() : null;
+    const gb = places.some((p) => p.countryCode === "GB") ? await isolated("Great Britain local economy", loadEnglandWales) : null;
+    const gbCreations = gb ? await isolated("Great Britain new businesses", loadGbCreations) : null;
     const grid = gb ? await englandWalesNeighbourhoods() : null;
     // England and Wales' rate: every neighbourhood's claimants over its residents aged 16-64.
     let gbCount = 0;

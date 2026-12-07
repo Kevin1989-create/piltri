@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import path from "path";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { CRIME_COUNTRIES, CRIME_KINDS, CRIME_SOURCES, CRIME_TOO_FEW, decodeBoundary, type EncodedBoundary } from "@/lib/dataset/schema";
-import { cached, downloadOnce, fetchJson, fetchWithRetry, log, pointsKey, RAW_DIR, WORK_DIR } from "./util";
+import { cached, downloadOnce, fetchJson, fetchWithRetry, isolated, log, pointsKey, RAW_DIR, WORK_DIR } from "./util";
 
 /**
  * Recorded crime by town (2026-11-21, owner: "focus on safety: we need more
@@ -1026,11 +1026,11 @@ export async function sampleCrime(
       if (c[8] === "CA" && provinceNames.has(c[10])) caNames.set(Number(c[0]), { province: provinceNames.get(c[10])!, names: [...new Set([c[1], c[2]].map(usPlain))] });
       if (c[8] === "US" && stateNames.has(c[10])) usNames.set(Number(c[0]), { state: stateNames.get(c[10])!, names: [...new Set([c[1], c[2]].map(usPlain))] });
     }
-    const fr = places.some((p) => FR_COUNTRIES.has(p.countryCode)) ? await loadFrance() : null;
-    const ew = places.some((p) => p.countryCode === "GB") ? await loadEnglandWales() : null;
-    const us = places.some((p) => p.countryCode === "US") ? await loadUnitedStates() : null;
-    const nl = places.some((p) => p.countryCode === "NL") ? await loadNetherlands() : null;
-    const es = places.some((p) => p.countryCode === "ES") ? await loadSpain() : null;
+    const fr = places.some((p) => FR_COUNTRIES.has(p.countryCode)) ? await isolated("France crime", loadFrance) : null;
+    const ew = places.some((p) => p.countryCode === "GB") ? await isolated("England and Wales crime", loadEnglandWales) : null;
+    const us = places.some((p) => p.countryCode === "US") ? await isolated("US crime", loadUnitedStates) : null;
+    const nl = places.some((p) => p.countryCode === "NL") ? await isolated("Netherlands crime", loadNetherlands) : null;
+    const es = places.some((p) => p.countryCode === "ES") ? await isolated("Spain crime", loadSpain) : null;
     // Spain: the municipality's figure is its main town's (the largest place
     // with its code); its other places get it marked as the municipality's.
     const esMain = new Map<string, number>();
@@ -1038,8 +1038,8 @@ export async function sampleCrime(
       const code = p.countryCode === "ES" ? esMunicipality.get(p.geonameId) : undefined;
       if (code && (esMain.get(code) == null || p.population > places[esMain.get(code)!].population)) esMain.set(code, i);
     });
-    const ca = places.some((p) => p.countryCode === "CA") ? await loadCanada() : null;
-    const au = places.some((p) => p.countryCode === "AU") ? await loadAustralia() : null;
+    const ca = places.some((p) => p.countryCode === "CA") ? await isolated("Canada crime", loadCanada) : null;
+    const au = places.some((p) => p.countryCode === "AU") ? await isolated("Australia crime", loadAustralia) : null;
     const auByCode = new Map(Object.entries(au?.residents ?? {}).map(([key, r]) => [r.code, key]));
     // A Canadian town's police service: same province, same name (hyphens
     // as spaces - "St. Hyacinthe" is "Saint-Hyacinthe"; "Halifax

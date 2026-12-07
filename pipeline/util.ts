@@ -44,11 +44,28 @@ export async function fetchWithRetry(url: string, init: RequestInit = {}, attemp
       const retryAfter = Number(res.headers.get("retry-after"));
       if ((res.status === 429 || res.status === 503) && retryAfter > 0) waitMs = Math.min(retryAfter, 120) * 1000;
     } catch (err) {
-      lastError = err;
+      // "fetch failed" alone doesn't say what (2026-12-07): the address and
+      // the network's own reason with it.
+      const cause = (err as { cause?: { code?: string; message?: string } })?.cause;
+      lastError = new Error(`${String(err)}${cause ? ` (${cause.code ?? cause.message})` : ""} for ${url}`);
     }
     if (i < attempts - 1) await sleep(waitMs);
   }
   throw lastError;
+}
+
+/** One source of a step, on its own: if it fails, only it is left out -
+ *  not the whole step for every country (2026-12-07: one new source that
+ *  couldn't be reached left the site with no local economy or crime
+ *  figures anywhere). Warned on the run's page too. */
+export async function isolated<T>(name: string, run: () => Promise<T>): Promise<T | null> {
+  try {
+    return await run();
+  } catch (err) {
+    log("source", `WARNING: ${name} failed and is left out: ${String(err).slice(0, 300)}`);
+    if (process.env.GITHUB_ACTIONS) console.log(`::warning title=${name} left out::${String(err).slice(0, 300).replace(/\r?\n/g, " ")}`);
+    return null;
+  }
 }
 
 export async function fetchJson<T = any>(url: string): Promise<T> {
