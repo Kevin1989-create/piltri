@@ -847,11 +847,14 @@ async function auXlsx(file: string, sheet: string): Promise<string[][]> {
 
 async function loadAustralia(): Promise<{
   byLga: Record<string, (number | null)[]>;
+  /** The three years' crimes per kind, by "state|council" - to add up
+   *  the councils of a city that spans many. */
+  counts: Record<string, number[]>;
   residents: Record<string, { code: string; name: string; people: number }>;
   national: Record<string, (number | null)[]>;
   years: Record<string, string>;
 }> {
-  return cached("crime-au-v2-2026-06", async () => {
+  return cached("crime-au-v3-2026-06", async () => {
     // Residents by council: "1|albury" -> its code, name and people.
     const residents: Record<string, { code: string; name: string; people: number }> = {};
     const erp = readFileSync(await downloadOnce(AU_ERP, "abs/erp-lga-2025.csv"), "utf8").split(/\r?\n/);
@@ -934,7 +937,7 @@ async function loadAustralia(): Promise<{
     for (const state of Object.keys(stateCrimes)) national[state] = stateCrimes[state].map((c) => Math.round((c / 3 / statePeople[state]) * 1000 * 100) / 100);
     log("crime", `Australia: ${Object.keys(byLga).length} councils, unmatched: ${unmatched.join(", ") || "none"}`);
     log("crime", `Australia, states per 1,000: ${Object.entries(national).map(([s, r]) => `${AU_STATES[s].name} ${r.join("/")}`).join("; ")}`);
-    return { byLga, residents, national, years };
+    return { byLga, counts: Object.fromEntries(counts), residents, national, years };
   });
 }
 
@@ -994,7 +997,7 @@ export async function sampleCrime(
   /** The place's outline (its border, or its built-up area), if any. */
   outlineOf: (i: number) => EncodedBoundary | null
 ): Promise<(PlaceCrime | null)[]> {
-  return cached(`crime-v21-${pointsKey(places)}`, async () => {
+  return cached(`crime-v23-${pointsKey(places)}`, async () => {
     // Each place's official local code (GeoNames admin4: the INSEE commune code in France).
     const admin4 = new Map<number, string>();
     const nlMunicipality = new Map<number, string>();
@@ -1005,6 +1008,8 @@ export async function sampleCrime(
     const caNames = new Map<number, { province: string; names: string[] }>();
     // Australia: GeoNames' admin2 is the ABS council (LGA) code; its name too.
     const auCouncil = new Map<number, string>();
+    // Its state, as the ABS numbers them (GeoNames: 02 NSW, 07 VIC, 04 QLD).
+    const auAdmin1 = new Map<number, string>();
     const auCouncilNames = new Map<string, string>();
     for (const line of readFileSync(path.join(RAW_DIR, "admin1CodesASCII.txt"), "utf8").split("\n")) {
       const [code, name] = line.split("\t");
@@ -1023,6 +1028,10 @@ export async function sampleCrime(
       // Spain: GeoNames' admin3 is INE's municipality code.
       if (c[8] === "ES" && /^\d{5}$/.test(c[12] ?? "")) esMunicipality.set(Number(c[0]), c[12]);
       if (c[8] === "AU" && /^\d{5}$/.test(c[11] ?? "")) auCouncil.set(Number(c[0]), c[11]);
+      if (c[8] === "AU") {
+        const st = ({ "02": "1", "07": "2", "04": "3" } as Record<string, string>)[c[10]];
+        if (st) auAdmin1.set(Number(c[0]), st);
+      }
       if (c[8] === "CA" && provinceNames.has(c[10])) caNames.set(Number(c[0]), { province: provinceNames.get(c[10])!, names: [...new Set([c[1], c[2]].map(usPlain))] });
       if (c[8] === "US" && stateNames.has(c[10])) usNames.set(Number(c[0]), { state: stateNames.get(c[10])!, names: [...new Set([c[1], c[2]].map(usPlain))] });
     }
@@ -1123,18 +1132,61 @@ export async function sampleCrime(
       if (!grid.has(key)) grid.set(key, []);
       grid.get(key)!.push(h);
     }
+    /** A big Australian city's rates from the councils around it: each
+     *  council once, nearest first (by its nearest place), until they hold
+     *  the city's people - Greater Sydney, Greater Melbourne (2026-12-07). */
+    const auWholeCity = (i: number): { rates: (number | null)[]; councils: number } | null => {
+      if (!au) return null;
+      const c = places[i];
+      const cosLat = Math.cos((c.lat * Math.PI) / 180);
+      const near = places
+        .filter((q) => q.countryCode === "AU")
+        .map((q) => ({ q, km: 111 * Math.hypot(q.lat - c.lat, (q.lng - c.lng) * cosLat) }))
+        .filter((x) => x.km <= 70)
+        .sort((a, b) => a.km - b.km);
+      const keys: string[] = [];
+      let people = 0;
+      const sum = CRIME_KINDS.map(() => 0);
+      for (const { q } of near) {
+        if (people >= 0.95 * c.population) break;
+        const code = auCouncil.get(q.geonameId);
+        if (!code) continue;
+        const key = auByCode.get(code) ?? `${code[0]}|${auLga(auCouncilNames.get(code) ?? "")}`;
+        if (keys.includes(key) || !au.counts[key] || !au.residents[key]) continue;
+        keys.push(key);
+        people += au.residents[key].people;
+        au.counts[key].forEach((n, k) => (sum[k] += n));
+      }
+      if (keys.length < 2 || people < 0.8 * c.population) return null;
+      return { rates: sum.map((n) => Math.round((n / 3 / people) * 1000 * 100) / 100), councils: keys.length };
+    };
     let found = 0;
     const out = places.map((p, i) => {
       if (au && p.countryCode === "AU") {
         const code = auCouncil.get(p.geonameId);
-        if (!code) return null;
+        const stateOfCity = AU_STATES[String(auAdmin1.get(p.geonameId) ?? "")];
+        if (!code) {
+          // No council of its own (Sydney): a big city's, added up.
+          const whole = p.population >= 200_000 && stateOfCity ? auWholeCity(i) : null;
+          if (!whole) return null;
+          found++;
+          const st = String(auAdmin1.get(p.geonameId));
+          return { rates: whole.rates, national: au.national[st], years: au.years[st], source: stateOfCity.key, area: `its ${whole.councils} councils` };
+        }
         const key = auByCode.get(code) ?? `${code[0]}|${auLga(auCouncilNames.get(code) ?? "")}`;
         const rates = au.byLga[key];
         const state = AU_STATES[key[0]];
         if (!rates || !state) return null;
         // A city far bigger than its council (Melbourne: the City of
-        // Melbourne, its centre) would get its centre's rates: none.
-        if (p.population > 2.5 * au.residents[key].people) return null;
+        // Melbourne, its centre): every council it spans, added up - the
+        // councils of the places inside its outline (2026-12-07; none
+        // before, rather than its centre's rates).
+        if (p.population > 2.5 * au.residents[key].people) {
+          const whole = auWholeCity(i);
+          if (!whole) return null;
+          found++;
+          return { rates: whole.rates, national: au.national[key[0]], years: au.years[key[0]], source: state.key, area: `its ${whole.councils} councils` };
+        }
         found++;
         const council = au.residents[key].name;
         return { rates, national: au.national[key[0]], years: au.years[key[0]], source: state.key, ...(usPlain(council) === usPlain(p.cityName) ? {} : { area: council }) };
