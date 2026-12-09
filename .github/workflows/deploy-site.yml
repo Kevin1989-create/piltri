@@ -36,7 +36,13 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
     steps:
+      # The newest code on main, never the commit a long "Refresh dataset"
+      # started from (2026-12-09: a refresh that started before a push
+      # deployed its hours-old pages over the newer ones). The dataset is
+      # fetched at build time (scripts/sync-dataset.mjs) either way.
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: 22
