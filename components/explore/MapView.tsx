@@ -336,6 +336,8 @@ interface MapViewProps {
   countryName?: string;
   /** The place's photo (lib/placePhoto.ts), in the bottom-left corner. */
   photo?: PhotoTuple | null;
+  /** Who suggested the photo, when it's an approved visitor suggestion. */
+  photoSuggestedBy?: string | null;
   /** Px from the map's bottom to the bottom of a computer's place column:
    *  the corner's squares sit on that line (2026-11-17, owner: "bottoms
    *  aligned together"). */
@@ -704,6 +706,7 @@ export function MapView({
   initialSpots,
   countryCode,
   photo,
+  photoSuggestedBy,
   cornerBottom,
   countryName,
   sidePanelOpen = false,
@@ -2920,6 +2923,8 @@ export function MapView({
                 ? () => getCityGallery(countryCode, placeId).then((list) => list?.map(placePhoto).filter((p): p is PlacePhoto => p != null) ?? null)
                 : undefined
             }
+            placeId={placeId ?? undefined}
+            suggestedBy={photoSuggestedBy}
             onClosed={() => toggleCorner("photo")}
           />
         )}

@@ -8,6 +8,8 @@ import { Card } from "@/components/ui/Card";
 import { cn } from "@/lib/cn";
 import { setNoTrack } from "@/lib/analytics";
 import type { DatasetManifest } from "@/lib/dataset/schema";
+import { getCityExploreData } from "@/lib/dataset/cities";
+import { placePhoto, type PhotoTuple } from "@/lib/placePhoto";
 
 /** Back-office console (2026-12-09, owner: "track analytics, and overall
  *  architecture of the platform, flows, status, revenues"). Password-gated
@@ -51,7 +53,7 @@ interface Run {
   display_title: string;
 }
 
-const TABS = ["Overview", "Audience", "Flows", "Status", "Architecture", "Revenue"] as const;
+const TABS = ["Overview", "Suggestions", "Audience", "Flows", "Status", "Architecture", "Revenue"] as const;
 type Tab = (typeof TABS)[number];
 
 export default function AdminPage() {
@@ -191,6 +193,7 @@ export default function AdminPage() {
             {tab === "Audience" && stats && <Audience stats={stats} />}
             {tab === "Flows" && <Flows stats={stats} />}
             {tab === "Status" && <StatusTab dataset={status?.dataset ?? null} datasetError={status?.error} statsOk={!!stats} />}
+            {tab === "Suggestions" && <SuggestionsTab />}
             {tab === "Architecture" && <Architecture />}
             {tab === "Revenue" && <Revenue stats={stats} />}
           </>
@@ -742,5 +745,207 @@ function Revenue({ stats }: { stats: Analytics | null }) {
         </ul>
       </Section>
     </div>
+  );
+}
+
+// ---- Suggestions ------------------------------------------------------------
+
+interface Suggestion {
+  id: number;
+  at: string;
+  kind: "photo" | "data";
+  place: string;
+  place_name: string | null;
+  field: string | null;
+  current_value: string | null;
+  proposed: string | null;
+  photo: PhotoTuple | null;
+  note: string | null;
+  source: string | null;
+  name: string | null;
+  email: string | null;
+  status: "pending" | "approved" | "rejected";
+}
+
+/** Visitors' suggestions (2026-12-09, owner): a better photo or a corrected
+ *  figure for a place. Approving one makes it the place's from then on
+ *  (functions/api/admin/suggestions.ts); with an email given, a ready
+ *  message to tell them opens in the admin's own mail app. */
+function SuggestionsTab() {
+  const [status, setStatus] = useState<"pending" | "approved" | "rejected">("pending");
+  const [items, setItems] = useState<Suggestion[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [decided, setDecided] = useState<Record<number, "approved" | "rejected">>({});
+
+  const load = useCallback(async () => {
+    setItems(null);
+    setError(null);
+    try {
+      const body = await (await fetch(`/api/admin/suggestions?status=${status}`)).json();
+      if (body.error) setError(body.error);
+      else setItems(body.items);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, [status]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function decide(s: Suggestion, action: "approve" | "reject", value?: string) {
+    const res = await fetch("/api/admin/suggestions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: s.id, action, value }) });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok || body.error) {
+      alert(body.error ?? "It didn't work.");
+      return;
+    }
+    setDecided((d) => ({ ...d, [s.id]: action === "approve" ? "approved" : "rejected" }));
+  }
+
+  return (
+    <div className="space-y-4">
+      {error === "setup" ? (
+        <Card className="p-4 border-piltri-amber/40 bg-piltri-amber-tint text-sm text-ink-700">
+          <p className="font-semibold text-ink-900">Suggestions aren&apos;t set up yet.</p>
+          <p className="mt-1">
+            One step, once: in Supabase open SQL Editor → New query, paste <code>supabase/suggestions.sql</code> and press Run.
+          </p>
+        </Card>
+      ) : error ? (
+        <p className="text-sm text-score-weak">{error}</p>
+      ) : null}
+      <div className="flex gap-1.5">
+        {(["pending", "approved", "rejected"] as const).map((k) => (
+          <button
+            key={k}
+            onClick={() => setStatus(k)}
+            className={cn("rounded-full px-3.5 py-1.5 text-sm capitalize", status === k ? "bg-ink-900 text-white" : "bg-surface text-ink-700 ring-1 ring-surface-border hover:ring-ink-300")}
+          >
+            {k}
+          </button>
+        ))}
+      </div>
+      {items && items.length === 0 && <p className="text-sm text-ink-500">Nothing {status} right now.</p>}
+      {items?.map((s) => (
+        <SuggestionCard key={s.id} s={s} decided={decided[s.id]} onDecide={(a, v) => decide(s, a, v)} />
+      ))}
+    </div>
+  );
+}
+
+function SuggestionCard({ s, decided, onDecide }: { s: Suggestion; decided?: "approved" | "rejected"; onDecide: (a: "approve" | "reject", value?: string) => void }) {
+  const [value, setValue] = useState(s.proposed ?? "");
+  const [now, setNow] = useState<PhotoTuple | null | undefined>(undefined);
+  const cc = s.place.match(/-([a-z]{2})$/)?.[1];
+  useEffect(() => {
+    if (s.kind !== "photo" || !cc) return;
+    getCityExploreData(cc.toUpperCase(), s.place)
+      .then((d) => setNow(d?.photo ?? null))
+      .catch(() => setNow(null));
+  }, [s, cc]);
+  const proposed = placePhoto(s.photo);
+  const current = placePhoto(now ?? null);
+  const status = decided ?? s.status;
+  const place = s.place_name ?? s.place;
+  const what = s.kind === "photo" ? `your photo suggestion for ${place}` : `your correction to "${s.field}" for ${place}`;
+  const mail =
+    s.email && status !== "pending"
+      ? `mailto:${s.email}?subject=${encodeURIComponent(`Piltri - ${what}`)}&body=${encodeURIComponent(
+          status === "approved"
+            ? `Hello${s.name ? " " + s.name : ""},\n\nThank you for ${what}. We've checked it and it's now live on Piltri: https://www.piltri.me/city?id=${s.place}\n\nThanks for helping make Piltri better.\n`
+            : `Hello${s.name ? " " + s.name : ""},\n\nThank you for ${what}. We looked at it carefully, but decided to keep what we have for now.\n\nThanks for taking the time - please keep the suggestions coming.\n`
+        )}`
+      : null;
+  return (
+    <Card className="p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="text-sm">
+          <span className="rounded-full bg-piltri-amber-tint px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-piltri-amber-dark">{s.kind === "photo" ? "Photo" : s.field}</span>{" "}
+          <Link href={`/city?id=${s.place}`} target="_blank" className="font-semibold text-ink-900 hover:underline">
+            {place}
+          </Link>
+        </p>
+        <p className="text-xs text-ink-500">
+          {s.name ?? "Anonymous"}
+          {s.email && <> · {s.email}</>} · {ago(s.at)}
+        </p>
+      </div>
+      {s.kind === "photo" ? (
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          {[
+            ["Today", current],
+            ["Suggested", proposed],
+          ].map(([label, p]) => (
+            <figure key={label as string}>
+              <figcaption className="mb-1 text-[11px] uppercase tracking-wide text-ink-500">{label as string}</figcaption>
+              {p ? (
+                <a href={(p as NonNullable<typeof proposed>).page} target="_blank" rel="noreferrer">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- Wikimedia's own thumbnails */}
+                  <img src={(p as NonNullable<typeof proposed>).src(500)} alt="" referrerPolicy="no-referrer" className="aspect-[4/3] w-full rounded-lg object-cover" />
+                </a>
+              ) : (
+                <div className="grid aspect-[4/3] place-items-center rounded-lg bg-surface-muted text-xs text-ink-500">{now === undefined && label === "Today" ? "…" : "None"}</div>
+              )}
+              {p && (
+                <p className="mt-1 truncate text-[11px] text-ink-500">
+                  {(p as NonNullable<typeof proposed>).author} · {(p as NonNullable<typeof proposed>).licence} · {(p as NonNullable<typeof proposed>).width}px
+                </p>
+              )}
+            </figure>
+          ))}
+        </div>
+      ) : (
+        <div className="mt-3 grid gap-1 text-sm">
+          <p>
+            <span className="text-ink-500">Shows today:</span> {s.current_value ?? "–"}
+          </p>
+          <p>
+            <span className="text-ink-500">Should be:</span> <span className="font-semibold">{s.proposed ?? "–"}</span>
+          </p>
+          {s.note && (
+            <p>
+              <span className="text-ink-500">Why:</span> {s.note}
+            </p>
+          )}
+          {s.source && (
+            <p className="truncate">
+              <span className="text-ink-500">Source:</span>{" "}
+              <a href={s.source} target="_blank" rel="noreferrer nofollow" className="underline">
+                {s.source}
+              </a>
+            </p>
+          )}
+        </div>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-surface-border pt-3">
+        {status === "pending" ? (
+          <>
+            {s.kind === "data" && (
+              <input
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                placeholder="What the page will show"
+                className="h-9 min-w-0 flex-1 rounded-pill border border-surface-border bg-surface px-3 text-sm"
+              />
+            )}
+            <Button className="h-9 text-sm" onClick={() => onDecide("approve", s.kind === "data" ? value : undefined)}>
+              Approve
+            </Button>
+            <Button variant="secondary" className="h-9 text-sm" onClick={() => onDecide("reject")}>
+              Reject
+            </Button>
+          </>
+        ) : (
+          <>
+            <span className={cn("text-sm font-medium capitalize", status === "approved" ? "text-score-strong" : "text-score-weak")}>{status}</span>
+            {mail && (
+              <a href={mail} className="ml-auto rounded-full bg-ink-900 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-ink-700">
+                Email them
+              </a>
+            )}
+          </>
+        )}
+      </div>
+    </Card>
   );
 }

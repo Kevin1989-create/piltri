@@ -43,6 +43,13 @@ export default function PrivacyPage() {
             visitor code it&apos;s mixed into changes every day, so no one can follow you from one day to the next. Kept for a year at most.
           </p>
 
+          <h2 className="mt-8 font-serif text-xl text-ink-900">Suggestions</h2>
+          <p className="mt-2">
+            When you suggest a photo or report a figure, we keep what you sent, the name you chose to give (shown as the credit if we use it) and,
+            if you gave one, your email address - used only to tell you our decision, never for anything else. The same day-long visitor code as the
+            visit counts limits how many suggestions one person can send a day.
+          </p>
+
           <h2 className="mt-8 font-serif text-xl text-ink-900">Deleting it</h2>
           <p className="mt-2">
             You can delete your account at any time from the Saved page (&quot;Delete my account&quot;): your email and everything you saved are

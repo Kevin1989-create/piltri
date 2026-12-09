@@ -43,6 +43,8 @@ export interface KpiRow {
   /** The measured figure when `value` is a word for it ("Very high"):
    *  shown in the info popover (Environment, 2026-12-09). */
   exact?: string;
+  /** The figure is a visitor's approved correction (lib/suggestions.ts). */
+  corrected?: { credit: string | null };
   /** The source has no figure for this place: shown as "No data". */
   noData?: boolean;
   /** The place it's about can be shown on the city map: the nearest of

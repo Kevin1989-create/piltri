@@ -1,11 +1,12 @@
 "use client";
 
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { forwardRef, useCallback, useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CloseButton } from "@/components/ui/CloseButton";
 import { TIER_LABEL, type Tier } from "@/lib/colorScales";
 import { cn } from "@/lib/cn";
 import type { KpiRow } from "@/lib/kpiRows";
+import { sendSuggestion, SuggestPlace } from "@/lib/suggestions";
 
 const DOT: Record<Tier, string> = {
   good: "bg-score-strong",
@@ -75,13 +76,15 @@ export const KpiInfoButton = forwardRef<KpiInfoHandle, { row: KpiRow; className?
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
     document.addEventListener("pointerdown", onPointer);
     document.addEventListener("keydown", onKey);
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
+    // Not while typing in its report form (a phone's keyboard resizes and scrolls).
+    const moved = () => !popoverRef.current?.contains(document.activeElement) && close();
+    window.addEventListener("scroll", moved, true);
+    window.addEventListener("resize", moved);
     return () => {
       document.removeEventListener("pointerdown", onPointer);
       document.removeEventListener("keydown", onKey);
-      window.removeEventListener("scroll", close, true);
-      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", moved, true);
+      window.removeEventListener("resize", moved);
     };
   }, [open, close]);
 
@@ -167,10 +170,79 @@ export const KpiInfoButton = forwardRef<KpiInfoHandle, { row: KpiRow; className?
             ) : (
               <p className="mt-2.5 text-ink-500">Shown in grey: a descriptive fact, neither better nor worse.</p>
             )}
+            {row.corrected && (
+              <p className="mt-2.5 rounded-md bg-piltri-amber-tint px-2 py-1.5 text-[11px] text-ink-700">
+                Corrected by a visitor{row.corrected.credit ? ` (${row.corrected.credit})` : ""}, checked by Piltri.
+              </p>
+            )}
             <p className="mt-2.5 pt-2 border-t border-surface-border text-[10px] text-ink-500">Source: {info.source}</p>
+            <ReportProblem row={row} onOpen={() => setPinned(true)} />
           </div>,
           document.body
         )}
     </>
   );
 });
+
+/** "Report a problem" (2026-12-09, owner): a visitor says a figure is wrong
+ *  - what it should be, and a source if they have one. It waits in the back
+ *  office; approved, it replaces the figure for good (lib/suggestions.ts). */
+function ReportProblem({ row, onOpen }: { row: KpiRow; onOpen: () => void }) {
+  const place = useContext(SuggestPlace);
+  const [open, setOpen] = useState(false);
+  const [proposed, setProposed] = useState("");
+  const [note, setNote] = useState("");
+  const [email, setEmail] = useState("");
+  const [website, setWebsite] = useState("");
+  const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
+  const [error, setError] = useState<string | null>(null);
+  if (!place) return null;
+  if (state === "sent") return <p className="mt-2 text-[11px] text-score-strong">Thank you - we&apos;ll check it.</p>;
+  if (!open)
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setOpen(true);
+          onOpen();
+        }}
+        className="mt-1.5 text-[10.5px] text-ink-500 underline underline-offset-2 hover:text-ink-900"
+      >
+        Something wrong? Report a problem
+      </button>
+    );
+  const input = "mt-1 w-full rounded-md border border-surface-border bg-surface px-2 py-1.5 text-[12px] text-ink-900 focus:border-piltri-amber focus:outline-none";
+  return (
+    <form
+      className="mt-2 rounded-lg bg-surface-muted p-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setState("sending");
+        setError(null);
+        const err = await sendSuggestion({ kind: "data", place: place.id, placeName: place.name, field: row.label, current: row.value, proposed, note, email, website });
+        if (err) {
+          setError(err);
+          setState("idle");
+        } else setState("sent");
+      }}
+    >
+      <label className="block text-[10.5px] text-ink-700">
+        What should it be?
+        <input value={proposed} onChange={(e) => setProposed(e.target.value)} maxLength={300} placeholder={`Instead of "${row.value}"`} className={input} />
+      </label>
+      <label className="mt-1.5 block text-[10.5px] text-ink-700">
+        Why, or a link to a source
+        <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} className={input} />
+      </label>
+      <label className="mt-1.5 block text-[10.5px] text-ink-700">
+        Your email (optional, to hear our decision)
+        <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={120} className={input} />
+      </label>
+      <input value={website} onChange={(e) => setWebsite(e.target.value)} tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] h-0 w-0 opacity-0" />
+      {error && <p className="mt-1.5 text-[10.5px] text-score-weak">{error}</p>}
+      <button type="submit" disabled={state === "sending" || (!proposed.trim() && !note.trim())} className="mt-2 w-full rounded-full bg-ink-900 py-1.5 text-[11.5px] font-medium text-white disabled:opacity-40">
+        {state === "sending" ? "Sending…" : "Send"}
+      </button>
+    </form>
+  );
+}

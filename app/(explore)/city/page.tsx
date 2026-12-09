@@ -33,6 +33,7 @@ import { parseSpotParam } from "@/lib/spots";
 import { usePageMeta } from "@/lib/pageMeta";
 import { MOTION_CSS, MOTION_MS, QUICK_MS } from "@/lib/motion";
 import type { CityExploreData, NearbyPlace, TravelTimes } from "@/lib/types";
+import { useOverrides } from "@/lib/suggestions";
 
 /** Pin mode (click the map for local details and directions) - switched
  *  off for now (2026-09-29, on request) while the rest is polished; the
@@ -146,6 +147,8 @@ function CityContent() {
   const settingsHref = settingsUrl(cityId);
 
   const [data, setData] = useState<CityExploreData | null>(null);
+  // Visitors' approved suggestions: a better photo, corrected figures.
+  const overrides = useOverrides(data?.cityId);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   usePageMeta(
@@ -681,7 +684,8 @@ function CityContent() {
                 placeId={data?.cityId}
                 initialSpots={linkSpots}
                 countryCode={data?.countryCode}
-                photo={data?.photo ?? null}
+                photo={overrides.photo?.value ?? data?.photo ?? null}
+                photoSuggestedBy={overrides.photo ? overrides.photo.credit ?? "a visitor" : null}
                 cornerBottom={isDesktop && !mapFills ? pinPanelBottomPx : undefined}
                 countryName={data?.country}
                 sidePanelOpen={isDesktop && openSectionKey !== null}

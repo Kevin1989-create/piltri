@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type Poi
 import { cn } from "@/lib/cn";
 import { MOTION_CSS, MOTION_MS, prefersReducedMotion } from "@/lib/motion";
 import type { PlacePhoto } from "@/lib/placePhoto";
+import { SuggestPhoto } from "@/components/explore/SuggestPhoto";
 
 /** The place's photo in the map's bottom-left corner, beside the country
  *  (2026-11-14, owner): a square thumbnail; a tap opens it over the map
@@ -90,6 +91,8 @@ export function PhotoCover({
   reserveRight = 0,
   closeSignal = 0,
   loadGallery,
+  placeId,
+  suggestedBy,
   onClosed,
 }: {
   photo: PlacePhoto;
@@ -104,8 +107,13 @@ export function PhotoCover({
   closeSignal?: number;
   /** The place's photos, its own first - null when it has only the one. */
   loadGallery?: () => Promise<PlacePhoto[] | null>;
+  /** The place page's id: lets visitors suggest a better photo. */
+  placeId?: string;
+  /** Who suggested the place's own photo (an approved suggestion). */
+  suggestedBy?: string | null;
   onClosed: () => void;
 }) {
+  const [suggesting, setSuggesting] = useState(false);
   const boxRef = useRef<HTMLDivElement | null>(null);
   const closingRef = useRef(false);
   const [photos, setPhotos] = useState<PlacePhoto[]>([photo]);
@@ -154,6 +162,8 @@ export function PhotoCover({
   const go = (step: number) => setIndex((i) => (i + step + count) % count);
   const goRef = useRef(go);
   goRef.current = go;
+  const suggestingRef = useRef(suggesting);
+  suggestingRef.current = suggesting;
   const countRef = useRef(count);
   countRef.current = count;
 
@@ -171,6 +181,7 @@ export function PhotoCover({
   closeRef.current = close;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && suggestingRef.current) return;
       if (e.key === "Escape") {
         e.stopImmediatePropagation();
         closeRef.current();
@@ -299,7 +310,22 @@ export function PhotoCover({
         <a href={current.page} target="_blank" rel="noopener noreferrer" className="pointer-events-auto underline underline-offset-2 hover:text-white">
           Wikimedia Commons
         </a>
+        {suggestedBy && current.page === photo.page && <> · suggested by {suggestedBy}</>}
       </p>
+      {placeId && (
+        <button
+          type="button"
+          onClick={() => setSuggesting(true)}
+          className="pointer-events-auto absolute right-14 top-3 flex h-8 items-center gap-1.5 rounded-full bg-black/45 px-3 text-[12px] font-medium text-white transition-colors hover:bg-black/70"
+        >
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M4 7h3l2-2h6l2 2h3v12H4z" />
+            <circle cx="12" cy="13" r="3.5" />
+          </svg>
+          Suggest a better photo
+        </button>
+      )}
+      {suggesting && placeId && <SuggestPhoto place={placeId} placeName={placeName} photos={photos} current={current} onClose={() => setSuggesting(false)} />}
     </div>
   );
 }

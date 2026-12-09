@@ -9,6 +9,7 @@ import { cn } from "@/lib/cn";
 import { borrowedFiguresFrom, buildKpiRows, noSectionDataNote, pairKpiRows, splitKpiRowsByTier, type KpiRow } from "@/lib/kpiRows";
 import { useUnitPreferences } from "@/lib/unitPreferences";
 import type { CityExploreData, SectionKey } from "@/lib/types";
+import { applyOverrides, SuggestPlace, useOverrides } from "@/lib/suggestions";
 
 /** Each figure in its own small card (2026-12-05, owner: "boxes style,
  *  more delimited"): the name on top, the figure below it, large, in its
@@ -107,12 +108,14 @@ export function SectionDetail({
   className?: string;
 }) {
   const { prefs } = useUnitPreferences();
-  const { countryRows, cityRows } = splitKpiRowsByTier(buildKpiRows(section, data, prefs));
+  const overrides = useOverrides(data.cityId);
+  const { countryRows, cityRows } = splitKpiRowsByTier(applyOverrides(buildKpiRows(section, data, prefs), overrides));
   const hasCountry = countryRows.length > 0;
   const hasCity = cityRows.length > 0;
   const noDataNote = noSectionDataNote(section, data);
 
   return (
+    <SuggestPlace.Provider value={{ id: data.cityId, name: data.cityName }}>
     <div className={cn("bg-piltri-amber-tint/40 px-3 py-3", bordered && "border-t border-piltri-amber/20", className)}>
       {noDataNote && <p className="text-[11px] leading-snug text-ink-500 mb-2">{noDataNote}</p>}
       {hasCity && (
@@ -140,5 +143,6 @@ export function SectionDetail({
         </div>
       )}
     </div>
+    </SuggestPlace.Provider>
   );
 }
