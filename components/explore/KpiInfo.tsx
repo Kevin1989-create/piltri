@@ -139,6 +139,12 @@ export const KpiInfoButton = forwardRef<KpiInfoHandle, { row: KpiRow; className?
               {row.valueSuffix && <span className="ml-1 text-[11px] font-normal">{row.valueSuffix}</span>}
               {row.note && <span className="ml-1 text-[11px] font-normal">· {row.note}</span>}
             </p>
+            {row.exact && (
+              <p className="mt-1.5 inline-flex items-baseline gap-1.5 rounded-md bg-surface-muted px-2 py-1">
+                <span className="text-[10px] uppercase tracking-wide text-ink-500">Exact figure</span>
+                <span className="text-[13px] font-semibold tabular-nums text-ink-900">{row.exact}</span>
+              </p>
+            )}
             <p className="mt-2">{info.definition}</p>
             {row.noData ? (
               <p className="mt-2.5 text-ink-500">

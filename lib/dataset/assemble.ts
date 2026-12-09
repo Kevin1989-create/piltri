@@ -39,6 +39,9 @@ export const RANGES = {
   newBusinesses: { min: 40, max: 190 },
   corporateTax: { min: 12, max: 36 },
   personalTax: { min: 25, max: 55 },
+  // Tax revenue, % of GDP (2026-12-09, owner: lower is better): green up
+  // to 16%, red above 24%.
+  taxRevenue: { min: 8, max: 32 },
 };
 
 /** Amenities are shown and scored per resident: the places within 5 km of
@@ -240,8 +243,11 @@ function sectionInputs(data: CityExploreData, gniPerCapitaUsd: number | null): R
       orNull(e.unemploymentRatePct, (v) => normalise(v, RANGES.unemployment.min, RANGES.unemployment.max, true)),
       orNull(e.inflationPct ?? null, (v) => normalise(Math.abs(v - RANGES.inflation.ideal), 0, RANGES.inflation.range, true)),
       orNull(gniPerCapitaUsd, (v) => normalise(v, RANGES.salary.min, RANGES.salary.max)),
-      orNull(e.costOfLivingIndex, (v) => 100 - v),
+      // A high cost of living scores well (2026-12-09, owner: "High cost of
+      // living is good; low tax is good"): dear prices go with rich places.
+      e.costOfLivingIndex,
       e.purchasingPowerIndex,
+      orNull(e.taxRevenuePctGdp, (v) => normalise(v, RANGES.taxRevenue.min, RANGES.taxRevenue.max, true)),
       // The tax figures count only where they exist (2026-11-21): often
       // missing (top personal tax: OECD members only), they must not push a
       // place below hasEnoughFigures' half. So do the local ones.

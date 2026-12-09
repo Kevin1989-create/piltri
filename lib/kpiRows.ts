@@ -40,6 +40,9 @@ export interface KpiRow {
    *  so the figure's name comes before the distance (2026-10-30, on
    *  request: "Beach" read after "No · nearest 58 km · ~1 h 15 min"). */
   note?: string;
+  /** The measured figure when `value` is a word for it ("Very high"):
+   *  shown in the info popover (Environment, 2026-12-09). */
+  exact?: string;
   /** The source has no figure for this place: shown as "No data". */
   noData?: boolean;
   /** The place it's about can be shown on the city map: the nearest of
@@ -101,6 +104,39 @@ function vsNationalFigure(pct: number): string {
 function vsNationalWord(pct: number): string | undefined {
   const gap = Math.round(pct - 100);
   return Math.abs(gap) < 2 ? undefined : gap > 0 ? "above national" : "below national";
+}
+
+/** Environment figures as words (2026-12-09, owner): each label's steps,
+ *  [upper bound, word], the last word for anything above. The words say
+ *  how much, not whether it's good - the colour still says that. */
+const S7 = ["Extremely low", "Very low", "Low", "Moderate", "High", "Very high", "Extremely high"];
+const steps = (bounds: number[], words: string[]) => (v: number) => {
+  const i = bounds.findIndex((b) => v < b);
+  return words[i === -1 ? bounds.length : i];
+};
+const WORDS: Record<string, (v: number) => string> = {
+  "Avg annual temperature": steps([0, 6, 10, 14, 18, 22, 26], ["Freezing", "Very cold", "Cold", "Cool", "Mild", "Warm", "Hot", "Very hot"]),
+  "Summer high": steps([15, 20, 25, 29, 33, 37, 41], ["Cold", "Cool", "Mild", "Warm", "Hot", "Very hot", "Scorching", "Extreme heat"]),
+  "Winter low": steps([-20, -10, -3, 2, 6, 10, 15], ["Arctic", "Very cold", "Freezing", "Cold", "Chilly", "Cool", "Mild", "Warm"]),
+  "Avg annual rainfall": steps([100, 300, 550, 850, 1200, 1700, 2500], ["Desert", "Very dry", "Dry", "Moderate", "Fairly wet", "Wet", "Very wet", "Extremely wet"]),
+  "Avg annual sunshine": steps([1300, 1700, 2100, 2500, 2900, 3300], S7),
+  "Avg annual snowfall": steps([1, 10, 30, 70, 150, 300], ["None", "Very light", "Light", "Moderate", "Heavy", "Very heavy", "Extreme"]),
+  "Avg annual humidity": steps([30, 45, 60, 70, 78, 85], ["Very dry", "Dry", "Comfortable", "Humid", "Very humid", "Muggy", "Extremely humid"]),
+  "Air pollution (PM2.5)": steps([5, 10, 15, 25, 35, 50], S7),
+  "Avg UV index": steps([2, 3, 6, 8, 11], ["Very low", "Low", "Moderate", "High", "Very high", "Extreme"]),
+  "Seismic activity": steps([1, 3, 6, 15, 30, 100], ["None", "Very low", "Low", "Moderate", "High", "Very high", "Extreme"]),
+  "Distance to volcano": steps([10, 30, 60, 150, 400], ["Very close", "Close", "Nearby", "Far", "Very far", "Remote"]),
+  "Longest day": steps([12.5, 13.5, 14.5, 15.5, 17, 19], ["Very short", "Short", "Moderate", "Long", "Very long", "Extremely long", "Midnight sun"]),
+  "Shortest day": steps([5, 7, 8.5, 9.5, 10.5, 11.5], ["Polar night", "Very short", "Short", "Fairly short", "Moderate", "Long", "Very long"]),
+  Elevation: steps([30, 150, 400, 800, 1500, 2500], ["Sea level", "Very low", "Low", "Moderate", "High", "Very high", "Extreme altitude"]),
+  "Climate change readiness": steps([30, 38, 45, 52, 60, 68], S7),
+};
+
+/** The row with its figure as a word, the figure kept for the popover. */
+function inWords(row: KpiRow, raw: number | null | undefined): KpiRow {
+  const word = WORDS[row.label];
+  if (!word || raw == null || row.noData) return row;
+  return { ...row, value: word(raw), exact: row.valueSuffix ? `${row.value} ${row.valueSuffix}` : row.value, valueSuffix: undefined };
 }
 
 /** A grey, descriptive row. */
@@ -194,6 +230,8 @@ const SCALES = {
   crimeVsNational: { kind: "lower", ...CRIME_VS_NATIONAL },
   corporateTax: { kind: "lower", ...RANGES.corporateTax },
   personalTax: { kind: "lower", ...RANGES.personalTax },
+  costOfLiving: { kind: "higher", min: 0, max: 100 },
+  taxRevenue: { kind: "lower", ...RANGES.taxRevenue },
 } satisfies Record<string, NumericScale>;
 
 
@@ -490,7 +528,7 @@ export function buildKpiRows(section: SectionKey, data: CityExploreData, prefs: 
       const e = data.economy;
       const costOfLivingAbout = {
         definition:
-          "How expensive everyday goods and services are, rescaled 0-100 (higher is more expensive). Shown in grey because cheaper isn't simply better: low prices usually come with low incomes - purchasing power shows what money actually buys.",
+          "How expensive everyday goods and services are, rescaled 0-100 (higher is more expensive). Scored higher-is-better: dear prices usually go with high incomes and in-demand places - purchasing power shows what money actually buys.",
         source: WB("PA.NUS.PRVT.PLI, price level index"),
       };
       // Two per line on the results page: GDP | rank, growth | inflation,
@@ -588,15 +626,15 @@ export function buildKpiRows(section: SectionKey, data: CityExploreData, prefs: 
           source: WB("SL.UEM.TOTL.ZS"),
         }),
         e.costOfLivingIndex != null
-          ? neutral("Cost of living index", `${e.costOfLivingIndex}`, "country", costOfLivingAbout)
+          ? scored("Cost of living index", e.costOfLivingIndex, `${e.costOfLivingIndex}`, "country", SCALES.costOfLiving, String, costOfLivingAbout)
           : missing("Cost of living index", "country", costOfLivingAbout),
         scoredOrMissing("Purchasing power index", e.purchasingPowerIndex, String, "country", SCALES.score, String, {
           definition: "What an average income buys locally - income per person adjusted for local prices, rescaled 0-100.",
           source: WB("NY.GDP.PCAP.PP.CD"),
         }),
         e.taxRevenuePctGdp != null
-          ? neutral("Tax revenue", `${e.taxRevenuePctGdp.toFixed(1)}% of GDP`, "country", {
-              definition: "Taxes collected by central government as a share of GDP. A policy choice rather than good or bad.",
+          ? scored("Tax revenue", e.taxRevenuePctGdp, `${e.taxRevenuePctGdp.toFixed(1)}% of GDP`, "country", SCALES.taxRevenue, (n) => `${num(n, 0)}% of GDP`, {
+              definition: "Taxes collected by central government as a share of GDP. Lower scores better: a lighter overall tax burden.",
               source: WB("GC.TAX.TOTL.GD.ZS"),
             })
           : null,
@@ -829,7 +867,26 @@ export function buildKpiRows(section: SectionKey, data: CityExploreData, prefs: 
             })
           : null,
       ];
-      return rows.filter((r): r is KpiRow => r != null);
+      // Words, not figures (2026-12-09, owner: "translate all criteria to
+      // High, very high, medium, low... the exact score in the information").
+      const raw: Record<string, number | null | undefined> = {
+        "Avg annual temperature": c.avgAnnualTemperatureC,
+        "Summer high": c.hottestMonthHighC,
+        "Winter low": c.coldestMonthLowC,
+        "Avg annual rainfall": c.avgAnnualRainfallMm,
+        "Avg annual sunshine": c.avgAnnualSunshineHrs,
+        "Avg annual snowfall": c.avgAnnualSnowfallCm,
+        "Avg annual humidity": c.avgAnnualHumidityPct,
+        "Air pollution (PM2.5)": c.avgAnnualPm25,
+        "Avg UV index": c.avgAnnualUvIndexMax,
+        "Seismic activity": c.earthquakeCount50yr,
+        "Distance to volcano": c.distanceToVolcanoKm,
+        "Longest day": c.longestDayHours,
+        "Shortest day": c.shortestDayHours,
+        Elevation: c.elevationM,
+        "Climate change readiness": c.climateReadinessScore,
+      };
+      return rows.filter((r): r is KpiRow => r != null).map((r) => inWords(r, raw[r.label]));
     }
     case "liveability": {
       const l = data.liveability;
