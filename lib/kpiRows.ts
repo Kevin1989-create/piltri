@@ -83,6 +83,26 @@ function climateTypeRow(label: string, value: string, precision: PrecisionTier, 
   return m ? { ...row, note: m[2].charAt(0).toUpperCase() + m[2].slice(1) } : row;
 }
 
+/** A figure as a share of the national one (174 = 174%), told as the gap
+ *  to it - "74% above national", "18% below national", "about national"
+ *  within 2% (2026-12-09, owner: "174% of national ... can look like an
+ *  error"). */
+function vsNationalText(pct: number): string {
+  const gap = Math.round(pct - 100);
+  return Math.abs(gap) < 2 ? "about national" : `${Math.abs(gap)}% ${gap > 0 ? "above" : "below"} national`;
+}
+/** For the colour guide: "+20% vs national". */
+const vsNationalLegend = (pct: number) => `${pct >= 100 ? "+" : "−"}${Math.abs(Math.round(pct - 100))}% vs national`;
+/** The same gap as a short figure ("+74%", "-18%") and its word. */
+function vsNationalFigure(pct: number): string {
+  const gap = Math.round(pct - 100);
+  return Math.abs(gap) < 2 ? "National average" : `${gap > 0 ? "+" : "−"}${Math.abs(gap)}%`;
+}
+function vsNationalWord(pct: number): string | undefined {
+  const gap = Math.round(pct - 100);
+  return Math.abs(gap) < 2 ? undefined : gap > 0 ? "above national" : "below national";
+}
+
 /** A grey, descriptive row. */
 function neutral(label: string, value: string, precision: PrecisionTier, about: Described, valueSuffix?: string): KpiRow {
   return { label, value, precision, valueSuffix, colorClass: NEUTRAL, info: { ...about, legend: null } };
@@ -335,7 +355,7 @@ function localEconomyRows(e: CityExploreData["economy"], countryCode: string): K
   } else if (e.unemploymentPct == null || !e.unemploymentNationalPct) rows.push(missing("Unemployment", "city", uAbout));
   else {
     const ratio = (e.unemploymentPct / e.unemploymentNationalPct) * 100;
-    const row = scored("Unemployment", ratio, `${num(e.unemploymentPct, 1)}%`, "city", SCALES.crimeVsNational, (n) => `${num(n)}% of the national rate`, uAbout, `(${num(e.unemploymentPct / e.unemploymentNationalPct, 1)}× national)`);
+    const row = scored("Unemployment", ratio, `${num(e.unemploymentPct, 1)}%`, "city", SCALES.crimeVsNational, (n) => `${num(n / 100, 1)}× national`, uAbout, `(${num(e.unemploymentPct / e.unemploymentNationalPct, 1)}× national)`);
     rows.push(e.unemploymentArea ? { ...row, note: `For ${e.unemploymentArea}` } : row);
   }
   const money = (n: number) => new Intl.NumberFormat("en-GB", { style: "currency", currency: src.currency, currencyDisplay: "narrowSymbol", maximumFractionDigits: 0 }).format(n);
@@ -348,7 +368,7 @@ function localEconomyRows(e: CityExploreData["economy"], countryCode: string): K
   };
   if (e.incomeMedian == null || e.incomeVsNationalPct == null) rows.push(missing(src.incomeLabel ?? "Household income", "city", iAbout));
   else {
-    const row = scored(src.incomeLabel ?? "Household income", e.incomeVsNationalPct, money(e.incomeMedian), "city", SCALES.regionWealth, (n) => `${num(n)}% of national`, iAbout, `(${e.incomeVsNationalPct}% of national)`);
+    const row = scored(src.incomeLabel ?? "Household income", e.incomeVsNationalPct, money(e.incomeMedian), "city", SCALES.regionWealth, vsNationalLegend, iAbout, `(${vsNationalText(e.incomeVsNationalPct)})`);
     rows.push(e.incomeArea ? { ...row, note: `For ${e.incomeArea}` } : row);
   }
   // Poverty (2026-11-28), for the countries with local figures.
@@ -365,7 +385,7 @@ function localEconomyRows(e: CityExploreData["economy"], countryCode: string): K
     if (e.povertyPct == null || !e.povertyNationalPct) rows.push(missing(label, "city", pAbout));
     else {
       const ratio = (e.povertyPct / e.povertyNationalPct) * 100;
-      const row = scored(label, ratio, `${num(e.povertyPct, 1)}%`, "city", SCALES.crimeVsNational, (n) => `${num(n)}% of the national rate`, pAbout, `(${num(e.povertyPct / e.povertyNationalPct, 1)}× national)`);
+      const row = scored(label, ratio, `${num(e.povertyPct, 1)}%`, "city", SCALES.crimeVsNational, (n) => `${num(n / 100, 1)}× national`, pAbout, `(${num(e.povertyPct / e.povertyNationalPct, 1)}× national)`);
       rows.push(e.povertyArea ? { ...row, note: `For ${e.povertyArea}` } : row);
     }
   }
@@ -383,7 +403,7 @@ function localEconomyRows(e: CityExploreData["economy"], countryCode: string): K
     if (e.newBusinessesPer1k == null || !e.newBusinessesNationalPer1k) rows.push(missing(bLabel, "city", bAbout));
     else {
       const ratio = (e.newBusinessesPer1k / e.newBusinessesNationalPer1k) * 100;
-      const row = scored(bLabel, ratio, `${num(e.newBusinessesPer1k, 1)} per 1,000`, "city", SCALES.newBusinesses, (n) => `${num(n)}% of the national rate`, bAbout, `(${num(e.newBusinessesPer1k / e.newBusinessesNationalPer1k, 1)}× national)`);
+      const row = scored(bLabel, ratio, `${num(e.newBusinessesPer1k, 1)} per 1,000`, "city", SCALES.newBusinesses, (n) => `${num(n / 100, 1)}× national`, bAbout, `(${num(e.newBusinessesPer1k / e.newBusinessesNationalPer1k, 1)}× national)`);
       rows.push(e.newBusinessesArea ? { ...row, note: `For ${e.newBusinessesArea}` } : row);
     }
   }
@@ -490,7 +510,7 @@ export function buildKpiRows(section: SectionKey, data: CityExploreData, prefs: 
         definition:
           "GDP per person of the region this place is in (a small region - a county, département or province - where reported, else the larger region), compared with the country's figure for the same year." +
           (e.regionGdpPerHeadPpp != null
-            ? ` In ${e.regionGdpYear}: ${e.regionGdpPerHeadPpp.toLocaleString("en-GB")} international dollars a person at purchasing-power parity${e.regionGdpVsNationalPct != null ? `, ${e.regionGdpVsNationalPct}% of ${data.country}'s figure` : ""}. Output is counted where people work, so a region that draws commuters reads high.`
+            ? ` In ${e.regionGdpYear}: ${e.regionGdpPerHeadPpp.toLocaleString("en-GB")} international dollars a person at purchasing-power parity${e.regionGdpVsNationalPct != null ? `, ${vsNationalText(e.regionGdpVsNationalPct).replace("national", `${data.country}'s figure`)}` : ""}. Output is counted where people work, so a region that draws commuters reads high.`
             : ` ${data.country} doesn't publish one recent enough (2021 or later), so none is shown - the country's figures are below.`),
         source: REGION_GDP_SOURCE,
       };
@@ -517,7 +537,13 @@ export function buildKpiRows(section: SectionKey, data: CityExploreData, prefs: 
           : e.regionGdpPerHeadPpp == null
             ? missing("Regional wealth", "city", regionAbout)
             : e.regionGdpVsNationalPct != null
-              ? scored("Regional wealth", e.regionGdpVsNationalPct, `${e.regionGdpVsNationalPct}% of national`, "city", SCALES.regionWealth, (n) => `${num(n)}% of national`, regionAbout, e.regionGdpArea ? `(${e.regionGdpArea}, ${e.regionGdpYear})` : `(${e.regionGdpYear})`)
+              ? {
+                  // The gap to the national average, not "174% of national"
+                  // (2026-12-09, owner: it read like an error): +74%,
+                  // "above national"; the region and year under it.
+                  ...scored("Regional wealth", e.regionGdpVsNationalPct, vsNationalFigure(e.regionGdpVsNationalPct), "city", SCALES.regionWealth, vsNationalLegend, regionAbout, vsNationalWord(e.regionGdpVsNationalPct)),
+                  note: e.regionGdpArea ? `${e.regionGdpArea}, ${e.regionGdpYear}` : String(e.regionGdpYear),
+                }
               : neutral("Regional wealth", `${e.regionGdpPerHeadPpp.toLocaleString("en-GB")} PPP`, "city", regionAbout, `(${e.regionGdpYear})`),
         // Businesses near the centre (2026-11-21, owner), like restaurants per 1,000.
         // The local economy (2026-11-22, owner: "flagging whether the economy is thriving").
