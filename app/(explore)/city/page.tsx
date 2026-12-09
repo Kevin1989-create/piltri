@@ -740,7 +740,6 @@ function CityContent() {
                   rank={data.ranks ? { position: data.ranks.piltri, outOf: data.ranks.outOf } : undefined}
                   hideCountry={sectionView}
                   savePlace={{ id: data.cityId, name: data.cityName, country: data.country, lat: data.lat, lng: data.lng }}
-                  summaryOf={data}
                   resourcesOpen={openSectionKey === "resources"}
                   onResources={() => setOpenSectionKey((k) => (k === "resources" ? null : "resources"))}
                 />
