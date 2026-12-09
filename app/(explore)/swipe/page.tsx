@@ -8,12 +8,25 @@ import { getPlaceTable, type PlaceTable } from "@/lib/advancedSearch/engine";
 import { columnsFor, runFinder } from "@/lib/advancedSearch/finder";
 import { normaliseWeights } from "@/lib/aggregation/scoring";
 import { cn } from "@/lib/cn";
-import { getCityExploreData, getCountries } from "@/lib/dataset/cities";
+import { getCityExploreData, getCityGallery, getCountries } from "@/lib/dataset/cities";
 import { placePhoto, type PlacePhoto } from "@/lib/placePhoto";
-import { placeSummary } from "@/lib/placeSummary";
 import { isPlaceSaved, togglePlace } from "@/lib/savedPlaces";
 import { useScoreWeights, weightPercentagesToScores } from "@/lib/scoreWeights";
-import { appeal, EVEN_TASTE, learn, readLikes, stateFor, SWIPE_QUESTIONS, writeLikes, type Liked, type Taste, type Verdict } from "@/lib/swipe";
+import {
+  appeal,
+  EVEN_TASTE,
+  EXTRA_QUESTIONS,
+  learn,
+  MAX_EXTRA,
+  readLikes,
+  stateFor,
+  SWIPE_QUESTIONS,
+  writeLikes,
+  type Liked,
+  type SwipeQuestion,
+  type Taste,
+  type Verdict,
+} from "@/lib/swipe";
 import { formatTemperature, useUnitPreferences, type UnitPreferences } from "@/lib/unitPreferences";
 import { cityUrl } from "@/lib/urls";
 import type { CityExploreData, CriterionValue, SectionKey } from "@/lib/types";
@@ -21,11 +34,12 @@ import { track } from "@/lib/analytics";
 
 type Column = (i: number) => CriterionValue;
 
-/** A card ready to show: its row in the place table and its data. */
+/** A card ready to show: its row in the place table, its data and photos
+ *  (the place's own first). */
 interface Card {
   i: number;
   data: CityExploreData;
-  photo: PlacePhoto | null;
+  photos: PlacePhoto[];
 }
 
 /** A verdict given, so it can be undone. */
@@ -36,19 +50,27 @@ interface Past {
   likes: Liked[];
 }
 
-/** How far (px) a card must be dragged to count. */
+/** How far (px) a card must be dragged to count - or flicked faster than
+ *  FLICK px/ms past FLICK_MIN px. */
 const THROW_PX = 110;
-const FLY_MS = 280;
+const FLICK = 0.55;
+const FLICK_MIN = 36;
+const FLY_MS = 340;
 /** Cards kept loaded ahead of the one on top. */
 const AHEAD = 3;
 /** Places drawn on - the best for the answers, one per neighbourhood. */
 const POOL = 500;
+/** The cards under the top one: how far down and how much smaller. */
+const STACK_Y = 12;
+const STACK_SCALE = 0.05;
+const EASE_FLY = "cubic-bezier(.3,.5,.4,1)";
+const EASE_SPRING = "cubic-bezier(.2,1.35,.35,1)";
 
 const TASTE_LABELS: { key: SectionKey; label: string }[] = [
   { key: "safetyStability", label: "Safety" },
   { key: "economy", label: "Economy" },
   { key: "climate", label: "Environment" },
-  { key: "liveability", label: "Quality of Life" },
+  { key: "liveability", label: "Life" },
 ];
 
 function compact(n: number): string {
@@ -76,10 +98,15 @@ export default function SwipePage() {
   const { prefs } = useUnitPreferences();
   const userWeights = useMemo(() => normaliseWeights(weightPercentagesToScores(weights)), [weights]);
 
-  // Set the scene, then the deck.
+  // Set the scene (three questions, and up to two more if wanted), then the deck.
   const [stage, setStage] = useState<"questions" | "deck">("questions");
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
+  const [extras, setExtras] = useState<string[]>([]);
+  const questions: SwipeQuestion[] = useMemo(
+    () => [...SWIPE_QUESTIONS, ...extras.map((k) => EXTRA_QUESTIONS.find((q) => q.key === k)!).filter(Boolean)],
+    [extras]
+  );
 
   const [table, setTable] = useState<PlaceTable | null>(null);
   const languagesOf = useRef<Record<string, string[]>>({});
@@ -98,6 +125,7 @@ export default function SwipePage() {
   const [showMatches, setShowMatches] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const loading = useRef(false);
+  const deckRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => setLikes(readLikes()), []);
   useEffect(() => {
@@ -119,8 +147,8 @@ export default function SwipePage() {
   const buildPool = useCallback(async () => {
     if (!table) return;
     const col = (key: string): Column => columns.current[key] ?? (() => null);
-    for (let upTo = SWIPE_QUESTIONS.length; upTo >= 0; upTo--) {
-      const state = stateFor(answers, upTo);
+    for (let upTo = questions.length; upTo >= 0; upTo--) {
+      const state = stateFor(answers, questions, upTo);
       const missing = columnsFor(state).filter((key) => !columns.current[key]);
       for (const [key, values] of await Promise.all(missing.map(async (key) => [key, await table.values(key)] as const))) columns.current[key] = values;
       const result = runFinder(table, col, languagesOf.current, userWeights, state);
@@ -129,7 +157,7 @@ export default function SwipePage() {
         break;
       }
     }
-  }, [table, answers, userWeights]);
+  }, [table, answers, questions, userWeights]);
 
   /** The next place for this taste: the most appealing not seen yet, give
    *  or take a little chance, and not a third in a row from one country. */
@@ -153,8 +181,8 @@ export default function SwipePage() {
     [table]
   );
 
-  // Keeps AHEAD cards loaded beneath the top one - with a photo where one
-  // can be found among the next few.
+  // Keeps AHEAD cards loaded beneath the top one - with photos where they
+  // can be found among the next few, decoded before they're shown.
   const topUp = useCallback(
     async (current: Card[]) => {
       if (!table || loading.current) return;
@@ -170,11 +198,14 @@ export default function SwipePage() {
             seen.current.add(i);
             const data = await getCityExploreData(table.cc[i], table.id(i)).catch(() => null);
             if (!data) continue;
-            const photo = placePhoto(data.photo ?? null);
-            if (photo) {
-              next.push({ i, data, photo });
+            const main = placePhoto(data.photo ?? null);
+            if (main) {
+              const gallery = await getCityGallery(table.cc[i], data.cityId).catch(() => null);
+              const photos = [main, ...(gallery ?? []).map((t) => placePhoto(t)).filter((p): p is PlacePhoto => !!p && p.src(960) !== main.src(960))].slice(0, 6);
+              await decodeImage(main.src(960));
+              next.push({ i, data, photos });
               placed = true;
-            } else if (!fallback) fallback = { i, data, photo: null };
+            } else if (!fallback) fallback = { i, data, photos: [] };
           }
           if (!placed && fallback) next.push(fallback);
           if (!placed && !fallback) break;
@@ -206,7 +237,7 @@ export default function SwipePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [table, stage]);
 
-  function choose(q: (typeof SWIPE_QUESTIONS)[number], key: string) {
+  function choose(q: SwipeQuestion, key: string) {
     setAnswers((a) => {
       const now = a[q.key] ?? [];
       const has = now.includes(key);
@@ -216,12 +247,29 @@ export default function SwipePage() {
   }
 
   function nextQuestion() {
-    if (step < SWIPE_QUESTIONS.length - 1) setStep(step + 1);
+    if (step < questions.length - 1) setStep(step + 1);
     else {
       setStage("deck");
       if (table) void startDeck();
     }
   }
+
+  function addQuestion(key: string) {
+    setExtras((e) => [...e, key]);
+    setStep(questions.length);
+  }
+
+  function back() {
+    // Stepping back from an added question takes it away again.
+    const q = questions[step];
+    if (q && extras.includes(q.key)) {
+      setExtras((e) => e.filter((k) => k !== q.key));
+      setAnswers((a) => ({ ...a, [q.key]: [] }));
+    }
+    setStep(step - 1);
+  }
+
+  const setProgress = useCallback((p: number) => deckRef.current?.style.setProperty("--p", p.toFixed(3)), []);
 
   // A verdict on the top card.
   const decide = useCallback(
@@ -256,10 +304,11 @@ export default function SwipePage() {
         }
       }
       const rest = cards.slice(1);
+      setProgress(0);
       setCards(rest);
       void topUp(rest);
     },
-    [cards, likes, topUp]
+    [cards, likes, topUp, setProgress]
   );
 
   function undo() {
@@ -270,6 +319,7 @@ export default function SwipePage() {
     setTaste(last.taste);
     setLikes(last.likes);
     writeLikes(last.likes);
+    setProgress(0);
     setCards((c) => [last.card, ...c]);
   }
 
@@ -298,22 +348,42 @@ export default function SwipePage() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const question = SWIPE_QUESTIONS[step];
+  const question = questions[step];
   const picked = answers[question?.key ?? ""] ?? [];
+  const isLast = step === questions.length - 1;
+  const canAdd = isLast && extras.length < MAX_EXTRA;
+  const extraLeft = EXTRA_QUESTIONS.filter((q) => !extras.includes(q.key));
+  const ambient = cards[0]?.photos[0];
 
   return (
-    <main className="fixed inset-0 flex flex-col overflow-hidden overscroll-none bg-surface-muted">
+    <main className="fixed inset-0 flex flex-col overflow-hidden overscroll-none bg-[#F3EEE6]">
+      {/* The top card's photo, blurred, as the room's light. */}
+      {stage === "deck" && ambient && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          key={ambient.src(330)}
+          src={ambient.src(330)}
+          alt=""
+          aria-hidden
+          className="pointer-events-none absolute inset-0 h-full w-full scale-125 object-cover opacity-50 blur-[70px] saturate-[1.4] [animation:swipe-fade_.7s_ease-out]"
+        />
+      )}
+      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(70%_60%_at_50%_45%,rgba(255,255,255,0.55),rgba(243,238,230,0.85))]" />
       <div className="relative z-20">
         <NavBar />
       </div>
-      <div aria-hidden className="pointer-events-none absolute left-1/2 top-[45%] h-[520px] w-[min(900px,130vw)] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(255,255,255,0.95),rgba(255,255,255,0))]" />
 
       {stage === "questions" && question && (
-        <section className="relative mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center px-5 pb-10 text-center">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-piltri-amber">
-            Swipe away · {step + 1} of {SWIPE_QUESTIONS.length}
+        <section key={question.key} className="relative mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center px-5 pb-10 text-center [animation:swipe-rise_.45s_cubic-bezier(.2,.8,.2,1)]">
+          <div className="flex items-center gap-1.5" aria-label={`Question ${step + 1} of ${questions.length}`}>
+            {questions.map((q, k) => (
+              <span key={q.key} className={cn("h-1 rounded-full transition-all duration-300", k === step ? "w-7 bg-piltri-amber" : k < step ? "w-3 bg-piltri-amber/50" : "w-3 bg-ink-900/10")} />
+            ))}
+          </div>
+          <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.18em] text-piltri-amber">
+            Swipe away{step >= SWIPE_QUESTIONS.length ? " · extra question" : ""}
           </p>
-          <h1 className="mt-3 font-serif text-[length:min(9vw,44px)] leading-tight text-ink-900">{question.title}</h1>
+          <h1 className="mt-2 font-serif text-[length:min(9vw,44px)] leading-tight text-ink-900">{question.title}</h1>
           <p className="mt-2 text-sm text-ink-500">{question.subtitle}</p>
           <div className="mt-7 flex flex-wrap justify-center gap-2.5">
             {question.options.map((o) => {
@@ -325,8 +395,10 @@ export default function SwipePage() {
                   aria-pressed={on}
                   onClick={() => choose(question, o.key)}
                   className={cn(
-                    "rounded-full border px-4 py-2.5 text-[15px] transition-all duration-150 active:scale-95",
-                    on ? "border-piltri-amber bg-piltri-amber text-white shadow-[0_8px_20px_-10px_rgba(150,96,15,0.8)]" : "border-ink-900/10 bg-surface text-ink-900 hover:border-piltri-amber/50"
+                    "rounded-full border px-4 py-2.5 text-[15px] transition-all duration-200 active:scale-95",
+                    on
+                      ? "border-piltri-amber bg-piltri-amber text-white shadow-[0_10px_24px_-10px_rgba(150,96,15,0.8)]"
+                      : "border-ink-900/10 bg-white/80 text-ink-900 backdrop-blur hover:-translate-y-px hover:border-piltri-amber/50"
                   )}
                 >
                   {o.label}
@@ -336,18 +408,37 @@ export default function SwipePage() {
           </div>
           <div className="mt-9 flex items-center gap-3">
             {step > 0 && (
-              <button type="button" onClick={() => setStep(step - 1)} className="rounded-full px-4 py-2.5 text-sm text-ink-500 hover:text-ink-900">
+              <button type="button" onClick={back} className="rounded-full px-4 py-2.5 text-sm text-ink-500 hover:text-ink-900">
                 Back
               </button>
             )}
             <button
               type="button"
               onClick={nextQuestion}
-              className="rounded-full bg-ink-900 px-7 py-3 text-[15px] font-medium text-white shadow-[0_12px_28px_-14px_rgba(30,26,22,0.8)] transition-transform hover:scale-[1.02] active:scale-95"
+              className="rounded-full bg-ink-900 px-7 py-3 text-[15px] font-medium text-white shadow-[0_14px_30px_-14px_rgba(30,26,22,0.85)] transition-transform hover:scale-[1.03] active:scale-95"
             >
-              {step === SWIPE_QUESTIONS.length - 1 ? "Start swiping" : picked.length ? "Next" : "Anything is fine"}
+              {isLast ? "Start swiping" : picked.length ? "Next" : "Anything is fine"}
             </button>
           </div>
+          {canAdd && extraLeft.length > 0 && (
+            <div className="mt-8 w-full max-w-md rounded-2xl border border-dashed border-ink-900/15 bg-white/50 px-4 py-3.5 backdrop-blur">
+              <p className="text-[13px] text-ink-700">
+                Want it sharper? <span className="text-ink-500">Add {extras.length === 0 ? "a question" : "one last question"}:</span>
+              </p>
+              <div className="mt-2.5 flex flex-wrap justify-center gap-2">
+                {extraLeft.map((q) => (
+                  <button
+                    key={q.key}
+                    type="button"
+                    onClick={() => addQuestion(q.key)}
+                    className="rounded-full bg-white px-3.5 py-1.5 text-[13px] font-medium text-ink-900 shadow-sm ring-1 ring-ink-900/[0.07] transition-all hover:-translate-y-px hover:ring-piltri-amber/50 active:scale-95"
+                  >
+                    + {q.teaser}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {likes.length > 0 && (
             <button type="button" onClick={() => setShowMatches(true)} className="mt-6 text-sm text-ink-500 underline-offset-2 hover:text-ink-900 hover:underline">
               Your {likes.length} {likes.length === 1 ? "match" : "matches"} so far
@@ -357,7 +448,7 @@ export default function SwipePage() {
       )}
 
       {stage === "deck" && (
-        <section className="relative mx-auto flex w-full max-w-5xl flex-1 min-h-0 gap-8 px-4 pb-4 pt-2 sm:px-6 lg:pt-4">
+        <section className="relative mx-auto flex w-full max-w-5xl flex-1 min-h-0 gap-8 px-4 pb-4 pt-1 sm:px-6 lg:pt-4">
           <div className="flex min-h-0 flex-1 flex-col items-center">
             {/* Your taste, as it learns. */}
             <div className="mb-3 flex w-full max-w-[420px] items-center justify-between gap-3">
@@ -365,7 +456,7 @@ export default function SwipePage() {
                 {TASTE_LABELS.map(({ key, label }) => (
                   <div key={key} className="min-w-0 flex-1" title={`${label}: ${Math.round(taste[key] * 100)}%`}>
                     <div className="h-1 overflow-hidden rounded-full bg-ink-900/[0.08]">
-                      <div className="h-full rounded-full bg-piltri-amber transition-[width] duration-500" style={{ width: `${Math.min(100, taste[key] * 200)}%` }} />
+                      <div className="h-full rounded-full bg-piltri-amber transition-[width] duration-700 ease-out" style={{ width: `${Math.min(100, taste[key] * 200)}%` }} />
                     </div>
                     <p className="mt-1 truncate text-[10px] text-ink-500">{label}</p>
                   </div>
@@ -374,23 +465,30 @@ export default function SwipePage() {
               <button
                 type="button"
                 onClick={() => setShowMatches(true)}
-                className="relative flex-shrink-0 rounded-full border border-ink-900/10 bg-surface px-3 py-1.5 text-xs font-medium text-ink-900 lg:hidden"
+                className="relative flex-shrink-0 rounded-full bg-white/80 px-3 py-1.5 text-xs font-medium text-ink-900 shadow-sm ring-1 ring-ink-900/[0.07] backdrop-blur lg:hidden"
               >
                 Matches <span className="ml-1 rounded-full bg-piltri-amber px-1.5 py-px text-[10px] text-white">{likes.length}</span>
               </button>
             </div>
 
-            {/* The deck. */}
-            <div className="relative w-full max-w-[420px] flex-1 min-h-0 max-h-[640px]">
+            {/* The deck. --p: how far the top card has gone (0-1), so the
+                ones beneath rise to meet it. */}
+            <div ref={deckRef} className="relative w-full max-w-[420px] flex-1 min-h-0 max-h-[640px] [--p:0]">
               {failed && <p className="absolute inset-0 grid place-items-center text-sm text-ink-500">The places couldn&apos;t be loaded. Try again in a moment.</p>}
-              {!failed && cards.length === 0 && !exhausted && (
-                <div className="absolute inset-0 animate-pulse rounded-[28px] bg-gradient-to-b from-ink-100 to-ink-100/40" />
-              )}
+              {!failed && cards.length === 0 && !exhausted && <div className="absolute inset-0 animate-pulse rounded-[30px] bg-gradient-to-b from-white/70 to-white/30" />}
               {exhausted && cards.length === 0 && (
-                <div className="absolute inset-0 grid place-items-center rounded-[28px] border border-dashed border-ink-900/15 p-8 text-center">
+                <div className="absolute inset-0 grid place-items-center rounded-[30px] border border-dashed border-ink-900/15 bg-white/40 p-8 text-center backdrop-blur">
                   <div>
                     <p className="font-serif text-2xl text-ink-900">That&apos;s every place for your answers.</p>
-                    <button type="button" onClick={() => { setStage("questions"); setStep(0); pool.current = []; }} className="mt-5 rounded-full bg-ink-900 px-6 py-2.5 text-sm font-medium text-white">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStage("questions");
+                        setStep(0);
+                        pool.current = [];
+                      }}
+                      className="mt-5 rounded-full bg-ink-900 px-6 py-2.5 text-sm font-medium text-white"
+                    >
                       Change my answers
                     </button>
                   </div>
@@ -405,6 +503,7 @@ export default function SwipePage() {
                     depth={depth}
                     prefs={prefs}
                     onDecide={decide}
+                    onProgress={depth === 0 ? setProgress : undefined}
                     registerThrow={depth === 0 ? (fn) => (thrower.current = fn) : undefined}
                   />
                 ))
@@ -412,26 +511,26 @@ export default function SwipePage() {
             </div>
 
             {/* The buttons. */}
-            <div className="mt-4 flex items-center justify-center gap-4 sm:gap-5">
-              <RoundButton label="Undo" size="sm" disabled={history.length === 0} onClick={undo} className="text-ink-500">
+            <div className="mt-5 flex items-center justify-center gap-4 sm:gap-5">
+              <RoundButton label="Undo (Z)" size="sm" disabled={history.length === 0} onClick={undo} tone="neutral">
                 <path d="M9 14L4 9l5-5" />
                 <path d="M4 9h10.5a5.5 5.5 0 010 11H11" />
               </RoundButton>
-              <RoundButton label="Pass" size="lg" disabled={!cards.length} onClick={() => throwTop("pass")} className="text-[#C2513F]">
+              <RoundButton label="Pass (←)" size="lg" disabled={!cards.length} onClick={() => throwTop("pass")} tone="pass">
                 <path d="M18 6L6 18M6 6l12 12" />
               </RoundButton>
-              <RoundButton label="Save" size="md" disabled={!cards.length} onClick={() => throwTop("save")} className="text-piltri-amber">
+              <RoundButton label="Save (↑)" size="md" disabled={!cards.length} onClick={() => throwTop("save")} tone="save">
                 <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" />
               </RoundButton>
-              <RoundButton label="Like" size="lg" disabled={!cards.length} onClick={() => throwTop("like")} className="text-[#3F8F5E]">
+              <RoundButton label="Like (→)" size="lg" disabled={!cards.length} onClick={() => throwTop("like")} tone="like">
                 <path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z" />
               </RoundButton>
             </div>
-            <p className="mt-2 hidden text-[11px] text-ink-300 sm:block">← pass · → like · ↑ save · Z undo</p>
+            <p className="mt-2.5 hidden text-[11px] text-ink-500/70 sm:block">Drag or flick · tap the photo for more · ← pass · → like · ↑ save · Z undo</p>
           </div>
 
           {/* Laptop: the matches beside the deck. */}
-          <aside className="hidden w-72 flex-shrink-0 flex-col lg:flex">
+          <aside className="hidden w-72 flex-shrink-0 flex-col rounded-3xl bg-white/45 p-4 ring-1 ring-ink-900/[0.05] backdrop-blur-xl lg:flex">
             <MatchesList likes={likes} />
           </aside>
         </section>
@@ -440,14 +539,17 @@ export default function SwipePage() {
       {/* Phone (and the questions): the matches as a sheet. */}
       {showMatches && (
         <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink-900/30 backdrop-blur-[2px] sm:items-center" onClick={() => setShowMatches(false)}>
-          <div className="max-h-[80dvh] w-full max-w-md overflow-hidden rounded-t-3xl bg-surface-muted p-5 shadow-2xl sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="max-h-[80dvh] w-full max-w-md overflow-hidden rounded-t-3xl bg-surface-muted p-5 shadow-2xl [animation:swipe-rise_.35s_cubic-bezier(.2,.8,.2,1)] sm:rounded-3xl"
+            onClick={(e) => e.stopPropagation()}
+          >
             <MatchesList likes={likes} onClose={() => setShowMatches(false)} />
           </div>
         </div>
       )}
 
       {toast && (
-        <div className="pointer-events-none fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-ink-900 px-4 py-2 text-sm text-white shadow-lg">
+        <div className="pointer-events-none fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-ink-900 px-4 py-2 text-sm text-white shadow-lg [animation:swipe-rise_.3s_ease-out]">
           ★ {toast}
         </div>
       )}
@@ -455,22 +557,38 @@ export default function SwipePage() {
   );
 }
 
+/** Loads and decodes an image, so a card never appears half-drawn (gives
+ *  up after 2.5 s rather than holding the deck). */
+function decodeImage(src: string): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  const img = new Image();
+  img.src = src;
+  return Promise.race([img.decode().catch(() => undefined), new Promise<void>((r) => setTimeout(r, 2500))]);
+}
+
+const TONES = {
+  neutral: "text-ink-500 hover:bg-ink-900 hover:text-white",
+  pass: "text-[#D2533F] hover:bg-[#D2533F] hover:text-white hover:shadow-[0_14px_30px_-10px_rgba(210,83,63,0.7)]",
+  save: "text-piltri-amber hover:bg-piltri-amber hover:text-white hover:shadow-[0_14px_30px_-10px_rgba(186,117,23,0.7)]",
+  like: "text-[#2F9E63] hover:bg-[#2F9E63] hover:text-white hover:shadow-[0_14px_30px_-10px_rgba(47,158,99,0.7)]",
+};
+
 function RoundButton({
   label,
   size,
+  tone,
   disabled,
   onClick,
-  className,
   children,
 }: {
   label: string;
   size: "sm" | "md" | "lg";
+  tone: keyof typeof TONES;
   disabled?: boolean;
   onClick: () => void;
-  className?: string;
   children: React.ReactNode;
 }) {
-  const box = size === "lg" ? "h-[60px] w-[60px]" : size === "md" ? "h-12 w-12" : "h-10 w-10";
+  const box = size === "lg" ? "h-[62px] w-[62px]" : size === "md" ? "h-[50px] w-[50px]" : "h-10 w-10";
   const icon = size === "lg" ? "h-7 w-7" : size === "md" ? "h-6 w-6" : "h-[18px] w-[18px]";
   return (
     <button
@@ -480,168 +598,249 @@ function RoundButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "grid place-items-center rounded-full border border-ink-900/[0.06] bg-surface shadow-[0_10px_26px_-12px_rgba(30,26,22,0.45)] transition-transform duration-150 hover:scale-105 active:scale-90 disabled:opacity-40 disabled:hover:scale-100",
+        "grid place-items-center rounded-full bg-white/90 shadow-[0_12px_28px_-14px_rgba(30,26,22,0.5)] ring-1 ring-ink-900/[0.05] backdrop-blur transition-all duration-200 hover:scale-110 active:scale-90 disabled:opacity-40 disabled:hover:scale-100 disabled:hover:bg-white/90",
         box,
-        className
+        TONES[tone]
       )}
     >
-      <svg viewBox="0 0 24 24" className={icon} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <svg viewBox="0 0 24 24" className={icon} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         {children}
       </svg>
     </button>
   );
 }
 
+const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
+
 /** One card: the photo full bleed, the place and its key facts over it. The
- *  top one follows the finger (or mouse) and is thrown past THROW_PX. */
+ *  top one follows the finger (or mouse) - moved straight on the page, not
+ *  through React, so it keeps up at every frame - and is thrown past
+ *  THROW_PX or by a flick; let go short, it springs back. A tap on its left
+ *  or right half steps through the place's photos. */
 function SwipeCard({
   card,
   depth,
   prefs,
   onDecide,
+  onProgress,
   registerThrow,
 }: {
   card: Card;
   depth: number;
   prefs: UnitPreferences;
   onDecide: (v: Verdict) => void;
+  onProgress?: (p: number) => void;
   registerThrow?: (fn: (v: Verdict) => void) => void;
 }) {
-  const { data, photo } = card;
-  const ref = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ x: number; y: number; id: number } | null>(null);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const [flying, setFlying] = useState<Verdict | null>(null);
+  const { data, photos } = card;
+  const el = useRef<HTMLDivElement>(null);
+  const pos = useRef({ x: 0, y: 0 });
+  const drag = useRef<{ dx: number; dy: number; id: number; lx: number; ly: number; lt: number; vx: number; vy: number; moved: boolean } | null>(null);
+  const frame = useRef(0);
+  const gone = useRef(false);
+  const [shot, setShot] = useState(0);
   const top = depth === 0;
 
-  const fly = useCallback(
-    (v: Verdict) => {
-      if (flying) return;
-      setFlying(v);
-      const w = typeof window === "undefined" ? 800 : window.innerWidth;
-      setOffset(v === "save" ? { x: 0, y: -window.innerHeight } : { x: (v === "like" ? 1 : -1) * (w * 0.8 + 200), y: 40 });
-      setTimeout(() => onDecide(v), FLY_MS);
+  /** Puts the card at x, y (and the verdict it's heading for on show). */
+  const paint = useCallback(
+    (x: number, y: number, transition = "none") => {
+      pos.current = { x, y };
+      const e = el.current;
+      if (!e) return;
+      e.style.transition = transition;
+      e.style.transform = `translate3d(${x}px, ${y}px, 0) rotate(${x * 0.055}deg)`;
+      e.style.setProperty("--like", clamp01(x / THROW_PX).toFixed(3));
+      e.style.setProperty("--pass", clamp01(-x / THROW_PX).toFixed(3));
+      e.style.setProperty("--save", (Math.abs(x) < THROW_PX ? clamp01(-y / THROW_PX) : 0).toFixed(3));
+      onProgress?.(clamp01(Math.hypot(x, y) / (THROW_PX * 1.4)));
     },
-    [flying, onDecide]
+    [onProgress]
+  );
+
+  const fly = useCallback(
+    (v: Verdict, vx = 0, vy = 0) => {
+      if (gone.current) return;
+      gone.current = true;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const { x, y } = pos.current;
+      const target =
+        v === "save"
+          ? { x: x + vx * 120, y: -h - 200 }
+          : { x: (v === "like" ? 1 : -1) * (w * 0.75 + 320), y: y + Math.max(-300, Math.min(300, vy * 220)) + (x === 0 && y === 0 ? 60 : 0) };
+      // A button or key throw first leans the card so its verdict shows.
+      if (x === 0 && y === 0) paint(v === "save" ? 0 : v === "like" ? THROW_PX : -THROW_PX, v === "save" ? -THROW_PX : 0, `transform 120ms ease-out`);
+      const delay = x === 0 && y === 0 ? 110 : 0;
+      setTimeout(() => {
+        paint(target.x, target.y, `transform ${FLY_MS}ms ${EASE_FLY}`);
+        onProgress?.(1);
+      }, delay);
+      try {
+        navigator.vibrate?.(8);
+      } catch {
+        // no vibration
+      }
+      setTimeout(() => onDecide(v), delay + FLY_MS - 60);
+    },
+    [onDecide, onProgress, paint]
   );
 
   useEffect(() => {
     if (registerThrow) registerThrow(fly);
   }, [registerThrow, fly]);
 
+  // The next photo, fetched before it's asked for.
+  useEffect(() => {
+    if (!top || photos.length < 2) return;
+    const img = new Image();
+    img.src = photos[(shot + 1) % photos.length].src(960);
+  }, [top, shot, photos]);
+
   const facts = useMemo(() => keyFacts(data, prefs), [data, prefs]);
-  const chips = useMemo(() => {
+  const photo = photos[shot] ?? null;
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (!top || gone.current) return;
+    if ((e.target as HTMLElement).closest("a")) return;
+    drag.current = { dx: e.clientX - pos.current.x, dy: e.clientY - pos.current.y, id: e.pointerId, lx: e.clientX, ly: e.clientY, lt: e.timeStamp, vx: 0, vy: 0, moved: false };
     try {
-      return placeSummary(data, prefs).strengths.slice(0, 3);
+      el.current?.setPointerCapture(e.pointerId);
     } catch {
-      return [];
+      // No pointer to hold (a pen lifted already): the drag still follows.
     }
-  }, [data, prefs]);
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const g = drag.current;
+    if (!g || g.id !== e.pointerId) return;
+    const dt = Math.max(1, e.timeStamp - g.lt);
+    // Velocity, smoothed, for flicks.
+    g.vx = 0.7 * ((e.clientX - g.lx) / dt) + 0.3 * g.vx;
+    g.vy = 0.7 * ((e.clientY - g.ly) / dt) + 0.3 * g.vy;
+    g.lx = e.clientX;
+    g.ly = e.clientY;
+    g.lt = e.timeStamp;
+    const x = e.clientX - g.dx;
+    const y = e.clientY - g.dy;
+    if (!g.moved && Math.hypot(x, y) > 6) g.moved = true;
+    if (!g.moved) return;
+    cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(() => paint(x, y));
+  };
+  const onPointerUp = (e: React.PointerEvent) => {
+    const g = drag.current;
+    if (!g || g.id !== e.pointerId) return;
+    drag.current = null;
+    cancelAnimationFrame(frame.current);
+    if (!g.moved) {
+      // A tap: the left half goes back a photo, the right half on.
+      const r = el.current?.getBoundingClientRect();
+      if (r && photos.length > 1 && e.clientY < r.bottom - 150) {
+        setShot((s) => (e.clientX < r.left + r.width / 2 ? (s - 1 + photos.length) % photos.length : (s + 1) % photos.length));
+      }
+      return;
+    }
+    const { x, y } = pos.current;
+    const fresh = e.timeStamp - g.lt < 80;
+    const vx = fresh ? g.vx : 0;
+    const vy = fresh ? g.vy : 0;
+    if (x > THROW_PX || (vx > FLICK && x > FLICK_MIN)) fly("like", vx, vy);
+    else if (x < -THROW_PX || (vx < -FLICK && x < -FLICK_MIN)) fly("pass", vx, vy);
+    else if (Math.abs(x) < THROW_PX && (y < -THROW_PX || (vy < -FLICK && y < -FLICK_MIN))) fly("save", vx, vy);
+    else paint(0, 0, `transform 520ms ${EASE_SPRING}`);
+  };
+  const onPointerCancel = () => {
+    drag.current = null;
+    paint(0, 0, `transform 520ms ${EASE_SPRING}`);
+  };
 
-  const like = Math.max(0, Math.min(1, offset.x / THROW_PX));
-  const pass = Math.max(0, Math.min(1, -offset.x / THROW_PX));
-  const save = Math.max(0, Math.min(1, -offset.y / THROW_PX)) * (Math.abs(offset.x) < THROW_PX ? 1 : 0);
-  const moving = drag.current != null;
-
-  const transform = top
-    ? `translate(${offset.x}px, ${offset.y}px) rotate(${offset.x * 0.06}deg)`
-    : `translateY(${depth * 14}px) scale(${1 - depth * 0.045})`;
+  // The cards beneath: lower and smaller, rising as the top one goes.
+  const stackStyle: React.CSSProperties = top
+    ? { zIndex: 10, transform: "translate3d(0,0,0)", transition: `transform 450ms ${EASE_SPRING}` }
+    : {
+        zIndex: 10 - depth,
+        transform: `translate3d(0, calc(${depth * STACK_Y}px - ${STACK_Y}px * var(--p)), 0) scale(calc(${1 - depth * STACK_SCALE} + ${STACK_SCALE} * var(--p)))`,
+        transition: `transform 450ms ${EASE_SPRING}`,
+        filter: `brightness(calc(${1 - depth * 0.12} + 0.12 * var(--p)))`,
+      };
 
   return (
     <div
-      ref={ref}
-      onPointerDown={(e) => {
-        if (!top || flying) return;
-        drag.current = { x: e.clientX - offset.x, y: e.clientY - offset.y, id: e.pointerId };
-        try {
-          ref.current?.setPointerCapture(e.pointerId);
-        } catch {
-          // No pointer to hold (a pen lifted already): the drag still follows.
-        }
-      }}
-      onPointerMove={(e) => {
-        const g = drag.current;
-        if (!g || g.id !== e.pointerId) return;
-        setOffset({ x: e.clientX - g.x, y: e.clientY - g.y });
-      }}
-      onPointerUp={(e) => {
-        const g = drag.current;
-        if (!g || g.id !== e.pointerId) return;
-        drag.current = null;
-        if (offset.x > THROW_PX) fly("like");
-        else if (offset.x < -THROW_PX) fly("pass");
-        else if (offset.y < -THROW_PX) fly("save");
-        else setOffset({ x: 0, y: 0 });
-      }}
-      onPointerCancel={() => {
-        drag.current = null;
-        setOffset({ x: 0, y: 0 });
-      }}
+      ref={el}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerCancel}
       className={cn(
-        "absolute inset-0 select-none overflow-hidden rounded-[28px] bg-ink-900 shadow-[0_24px_60px_-24px_rgba(30,26,22,0.55)] touch-none",
-        top ? "cursor-grab active:cursor-grabbing" : "pointer-events-none",
-        !moving && "transition-transform ease-out",
-        flying ? "duration-300" : "duration-200"
+        "absolute inset-0 select-none overflow-hidden rounded-[30px] bg-ink-900 shadow-[0_30px_70px_-28px_rgba(30,26,22,0.6)] ring-1 ring-black/5 touch-none will-change-transform [--like:0] [--pass:0] [--save:0]",
+        top ? "cursor-grab active:cursor-grabbing" : "pointer-events-none"
       )}
-      style={{ transform, zIndex: 10 - depth }}
+      style={stackStyle}
     >
       {photo ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={photo.src(960)} srcSet={photo.srcSet} sizes="420px" alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover" />
+        <img
+          key={photo.src(960)}
+          src={photo.src(960)}
+          srcSet={photo.srcSet}
+          sizes="(max-width: 480px) 100vw, 420px"
+          alt=""
+          draggable={false}
+          decoding="async"
+          className="absolute inset-0 h-full w-full object-cover [animation:swipe-fade_.35s_ease-out]"
+        />
       ) : (
         <div className="absolute inset-0 bg-[radial-gradient(120%_80%_at_30%_20%,#E9B866,#9A5C10_55%,#3D2A12)]" />
       )}
-      <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,0,0,0.35)_0%,rgba(0,0,0,0)_22%,rgba(0,0,0,0)_45%,rgba(0,0,0,0.82)_100%)]" />
+      {/* Light for the type: a soft top and a deeper foot. */}
+      <div className="absolute inset-0 bg-[linear-gradient(to_bottom,rgba(0,0,0,0.3)_0%,rgba(0,0,0,0)_18%,rgba(0,0,0,0)_54%,rgba(0,0,0,0.5)_74%,rgba(0,0,0,0.85)_100%)]" />
+      {/* The verdict's colour washing in from its side. */}
+      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_left,rgba(47,158,99,0.55),rgba(47,158,99,0)_60%)]" style={{ opacity: "var(--like)" }} />
+      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,rgba(210,83,63,0.55),rgba(210,83,63,0)_60%)]" style={{ opacity: "var(--pass)" }} />
+      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,rgba(242,184,75,0.55),rgba(242,184,75,0)_60%)]" style={{ opacity: "var(--save)" }} />
+
+      {/* The photos, as bars to step through. */}
+      {photos.length > 1 && (
+        <div className="absolute inset-x-3 top-2.5 flex gap-1">
+          {photos.map((p, k) => (
+            <span key={k} className={cn("h-[3px] flex-1 rounded-full transition-colors duration-300", k === shot ? "bg-white" : "bg-white/35")} />
+          ))}
+        </div>
+      )}
 
       {/* Where, and the score. */}
-      <div className="absolute inset-x-0 top-0 flex items-start justify-between p-4">
-        <span className="flex items-center gap-1.5 rounded-full bg-black/30 px-2.5 py-1 text-xs font-medium text-white backdrop-blur-md">
+      <div className="absolute inset-x-0 top-0 flex items-start justify-between p-4 pt-6">
+        <span className="flex items-center gap-1.5 rounded-full bg-black/25 px-2.5 py-1 text-xs font-medium text-white ring-1 ring-white/15 backdrop-blur-md">
           <Flag code={data.countryCode} className="shadow-none" />
           {data.country}
         </span>
-        <span className="flex flex-col items-center rounded-2xl bg-white/95 px-2.5 py-1.5 shadow-lg">
-          <span className="font-serif text-2xl leading-none text-piltri-amber">{Math.round(data.piltriScore)}</span>
-          <span className="mt-0.5 text-[9px] font-medium uppercase tracking-wider text-ink-500">Score</span>
+        <span className="flex flex-col items-center rounded-2xl bg-white/90 px-2.5 py-1.5 shadow-lg ring-1 ring-black/5 backdrop-blur">
+          <span className="font-serif text-[26px] leading-none text-piltri-amber">{Math.round(data.piltriScore)}</span>
+          <span className="mt-0.5 text-[8.5px] font-semibold uppercase tracking-[0.14em] text-ink-500">Score</span>
         </span>
       </div>
 
-      {/* The verdict, as you drag. */}
-      <span className="absolute left-5 top-16 -rotate-12 rounded-lg border-[3px] border-[#4FBF7F] px-3 py-1 text-2xl font-extrabold tracking-widest text-[#4FBF7F]" style={{ opacity: like }}>
-        LIKE
-      </span>
-      <span className="absolute right-5 top-16 rotate-12 rounded-lg border-[3px] border-[#E8705C] px-3 py-1 text-2xl font-extrabold tracking-widest text-[#E8705C]" style={{ opacity: pass }}>
-        NOPE
-      </span>
-      <span className="absolute bottom-48 left-1/2 -translate-x-1/2 -rotate-6 rounded-lg border-[3px] border-[#F2B84B] px-3 py-1 text-2xl font-extrabold tracking-widest text-[#F2B84B]" style={{ opacity: save }}>
-        SAVE
-      </span>
+      {/* The verdict, as you drag: a badge that grows in. */}
+      <VerdictBadge v="like" className="left-6 top-20 -rotate-[10deg] bg-[#2F9E63]" />
+      <VerdictBadge v="pass" className="right-6 top-20 rotate-[10deg] bg-[#D2533F]" />
+      <VerdictBadge v="save" className="left-1/2 top-[38%] -translate-x-1/2 bg-[#E0A232]" />
 
       {/* The place. */}
-      <div className="absolute inset-x-0 bottom-0 p-5 text-white">
-        <h2 className="font-serif text-[34px] leading-[1.05] [text-shadow:0_2px_12px_rgba(0,0,0,0.35)]">{data.cityName}</h2>
+      <div className="absolute inset-x-0 bottom-0 p-5 pb-4 text-white">
+        <h2 className="font-serif text-[36px] leading-[1.02] tracking-[-0.01em] [text-shadow:0_2px_16px_rgba(0,0,0,0.35)]">{data.cityName}</h2>
         {data.region && <p className="mt-1 text-sm text-white/75">{data.region}</p>}
-        {chips.length > 0 && (
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {chips.map((c) => (
-              <span key={c.text} title={c.why} className="rounded-full bg-white/15 px-2.5 py-1 text-xs font-medium backdrop-blur-md">
-                {c.text}
-              </span>
-            ))}
-          </div>
-        )}
         {facts.length > 0 && (
-          <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-white/15 pt-3">
+          <dl className="mt-4 grid grid-cols-3 gap-1.5">
             {facts.map((f) => (
-              <div key={f.label} className="min-w-0">
-                <dt className="truncate text-[10px] uppercase tracking-wider text-white/55">{f.label}</dt>
-                <dd className="mt-0.5 truncate text-sm font-semibold">{f.value}</dd>
+              <div key={f.label} className="min-w-0 rounded-xl bg-white/[0.12] px-2.5 py-2 ring-1 ring-white/10 backdrop-blur-md">
+                <dt className="truncate text-[9.5px] font-medium uppercase tracking-wider text-white/60">{f.label}</dt>
+                <dd className="mt-0.5 truncate text-[13.5px] font-semibold">{f.value}</dd>
               </div>
             ))}
           </dl>
         )}
         <div className="mt-3 flex items-center justify-between gap-3 text-[10px] text-white/50">
           {photo ? (
-            <a href={photo.page} target="_blank" rel="noopener noreferrer" onPointerDown={(e) => e.stopPropagation()} className="min-w-0 truncate hover:text-white/80">
+            <a href={photo.page} target="_blank" rel="noopener noreferrer" className="min-w-0 truncate hover:text-white/80">
               Photo: {photo.author} · {photo.licence}
             </a>
           ) : (
@@ -650,8 +849,7 @@ function SwipeCard({
           <Link
             href={cityUrl(data.cityId)}
             target="_blank"
-            onPointerDown={(e) => e.stopPropagation()}
-            className="flex-shrink-0 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-md hover:bg-white/25"
+            className="flex-shrink-0 rounded-full bg-white px-3 py-1.5 text-[11.5px] font-semibold text-ink-900 shadow-md transition-transform hover:scale-105"
           >
             See the place ↗
           </Link>
@@ -661,12 +859,33 @@ function SwipeCard({
   );
 }
 
+const VERDICT = {
+  like: { label: "Like", d: "M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z" },
+  pass: { label: "Nope", d: "M18 6L6 18M6 6l12 12" },
+  save: { label: "Save", d: "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" },
+};
+function VerdictBadge({ v, className }: { v: Verdict; className: string }) {
+  return (
+    <span
+      className={cn("pointer-events-none absolute flex items-center gap-1.5 rounded-full px-4 py-2 text-lg font-bold uppercase tracking-wider text-white shadow-xl", className)}
+      style={{ opacity: `var(--${v})`, scale: `calc(0.6 + 0.4 * var(--${v}))` }}
+    >
+      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d={VERDICT[v].d} />
+      </svg>
+      {VERDICT[v].label}
+    </span>
+  );
+}
+
 /** The places liked and saved, newest first. */
 function MatchesList({ likes, onClose }: { likes: Liked[]; onClose?: () => void }) {
   return (
     <div className="flex min-h-0 flex-col">
       <div className="mb-3 flex items-baseline justify-between">
-        <h2 className="font-serif text-xl text-ink-900">Your matches</h2>
+        <h2 className="font-serif text-xl text-ink-900">
+          Your matches {likes.length > 0 && <span className="ml-1 text-sm text-ink-500">{likes.length}</span>}
+        </h2>
         {onClose && (
           <button type="button" onClick={onClose} className="text-sm text-ink-500 hover:text-ink-900">
             Close
@@ -680,18 +899,22 @@ function MatchesList({ likes, onClose }: { likes: Liked[]; onClose?: () => void 
           {likes.map((l) => {
             const p = placePhoto(l.photo);
             return (
-              <li key={l.id}>
-                <Link href={cityUrl(l.id)} className="group flex items-center gap-3 rounded-2xl border border-ink-900/[0.06] bg-surface p-2 pr-3 transition-colors hover:border-piltri-amber/40">
+              <li key={l.id} className="[animation:swipe-rise_.35s_ease-out]">
+                <Link href={cityUrl(l.id)} className="group flex items-center gap-3 rounded-2xl bg-white/80 p-2 pr-3 ring-1 ring-ink-900/[0.05] transition-all hover:-translate-y-px hover:ring-piltri-amber/40">
                   <span className="relative h-12 w-12 flex-shrink-0 overflow-hidden rounded-xl bg-ink-100">
                     {p && (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={p.src(330)} alt="" className="h-full w-full object-cover" loading="lazy" />
+                      <img src={p.src(330)} alt="" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-110" loading="lazy" />
                     )}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5 truncate text-sm font-medium text-ink-900">
                       {l.name}
-                      {l.verdict === "save" && <span className="text-piltri-amber" aria-label="Saved">★</span>}
+                      {l.verdict === "save" && (
+                        <span className="text-piltri-amber" aria-label="Saved">
+                          ★
+                        </span>
+                      )}
                     </span>
                     <span className="flex items-center gap-1.5 truncate text-xs text-ink-500">
                       <Flag code={l.cc} />

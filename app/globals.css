@@ -411,3 +411,16 @@ html[data-splash="landed"] .piltri-splash-tag {
     display: none;
   }
 }
+
+/* Swipe away (app/(explore)/swipe): a photo fading in, a panel rising. */
+@keyframes swipe-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes swipe-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [class*="swipe-rise"], [class*="swipe-fade"] { animation: none !important; }
+}

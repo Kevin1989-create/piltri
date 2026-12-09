@@ -71,11 +71,59 @@ export const SWIPE_QUESTIONS: SwipeQuestion[] = [
   },
 ];
 
+/** Optional questions, offered after the three (2026-12-09, owner: "the
+ *  option for user to add another question if they want to have it more
+ *  filtered ... maybe we propose this option 2 times"). At most MAX_EXTRA. */
+export const EXTRA_QUESTIONS: (SwipeQuestion & { teaser: string })[] = [
+  {
+    key: "weather",
+    teaser: "Weather",
+    title: "What weather suits you?",
+    subtitle: "Up to two.",
+    max: 2,
+    options: [
+      { key: "warm", label: "Warm all year", apply: add("climate", "warm") },
+      { key: "eternalSpring", label: "Spring-like", apply: add("climate", "eternalSpring") },
+      { key: "mildSummers", label: "Mild summers", apply: add("climate", "mildSummers") },
+      { key: "dry", label: "Dry", apply: add("climate", "dry") },
+      { key: "noSnow", label: "No snow", apply: add("climate", "noSnow") },
+    ],
+  },
+  {
+    key: "nearby",
+    teaser: "Must-haves nearby",
+    title: "What do you need close by?",
+    subtitle: "Up to two.",
+    max: 2,
+    options: [
+      { key: "intlAirport", label: "International airport", apply: add("nearby", "intlAirport") },
+      { key: "train", label: "Train station", apply: add("nearby", "train") },
+      { key: "university", label: "University", apply: add("nearby", "university") },
+      { key: "hospital", label: "Hospital", apply: add("nearby", "hospital") },
+      { key: "forest", label: "Forest", apply: add("nearby", "forest") },
+      { key: "fastInternet", label: "Fast internet", apply: add("nearby", "fastInternet") },
+    ],
+  },
+  {
+    key: "language",
+    teaser: "Language",
+    title: "Which language around you?",
+    subtitle: "Up to two - or none, for any.",
+    max: 2,
+    options: ["English", "Spanish", "French", "Portuguese", "German", "Italian"].map((l) => ({
+      key: l,
+      label: l,
+      apply: (s: FinderState) => ({ ...s, languages: [...new Set([...s.languages, l])] }),
+    })),
+  },
+];
+export const MAX_EXTRA = 2;
+
 /** The search for the answers given (question key -> option keys); the
  *  later ones dropped, one by one, while too few places are left. */
-export function stateFor(answers: Record<string, string[]>, upTo = SWIPE_QUESTIONS.length): FinderState {
+export function stateFor(answers: Record<string, string[]>, questions: SwipeQuestion[] = SWIPE_QUESTIONS, upTo = questions.length): FinderState {
   let s: FinderState = { ...EMPTY_STATE };
-  for (const q of SWIPE_QUESTIONS.slice(0, upTo)) {
+  for (const q of questions.slice(0, upTo)) {
     for (const key of answers[q.key] ?? []) {
       const option = q.options.find((o) => o.key === key);
       if (option) s = option.apply(s);
