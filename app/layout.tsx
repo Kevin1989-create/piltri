@@ -3,6 +3,8 @@ import { Figtree, Fraunces } from "next/font/google";
 import "./globals.css";
 import { LaunchSplash, SPLASH_SCRIPT } from "@/components/ui/LaunchSplash";
 import { AccountSync } from "@/components/ui/AccountSync";
+import { PageViews } from "@/components/ui/PageViews";
+import { Suspense } from "react";
 
 export const metadata: Metadata = {
   title: { default: "Piltri — Find your Piltri.", template: "%s · Piltri" },
@@ -42,6 +44,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <LaunchSplash />
         <AccountSync />
+        <Suspense fallback={null}>
+          <PageViews />
+        </Suspense>
         {children}
       </body>
     </html>

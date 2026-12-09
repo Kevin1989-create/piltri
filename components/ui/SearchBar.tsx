@@ -8,6 +8,7 @@ import { cityUrl } from "@/lib/urls";
 import { cityIdFor } from "@/lib/dataset/schema";
 import type { CitySearchResult } from "@/lib/types";
 import { ArrowRightIcon, SearchIcon } from "@/components/ui/icons";
+import { track } from "@/lib/analytics";
 
 interface SearchBarProps {
   initialValue?: string;
@@ -113,6 +114,7 @@ export function SearchBar({
   }, [value, hasUserTyped]);
 
   function selectCity(city: CitySearchResult) {
+    track("search", { place: city.cityId });
     setOpen(false);
     setHasUserTyped(false);
     if (onSelectCity) {

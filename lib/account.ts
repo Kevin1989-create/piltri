@@ -23,6 +23,7 @@ import { createClient, type SupabaseClient, type User } from "@supabase/supabase
 import { useEffect, useState } from "react";
 import { SAVED_OP, savedPlaces, writePlaces, placeItem, type SavedItem, type SavedOp, type SavedPlace } from "@/lib/savedPlaces";
 import { allSavedSpots, spotItem, writeSpots, type SavedSpot } from "@/lib/spots";
+import { track } from "@/lib/analytics";
 
 const URL_ = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -160,7 +161,10 @@ export async function sendSignInLink(email: string): Promise<string | null> {
   const supabase = accountClient();
   if (!supabase) return "Accounts aren't switched on yet.";
   const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: `${window.location.origin}/saved` } });
-  if (!error) return null;
+  if (!error) {
+    track("sign_in");
+    return null;
+  }
   return /rate|too many/i.test(error.message) ? "Too many links sent just now - try again in a few minutes." : error.message;
 }
 

@@ -29,11 +29,18 @@ export default function PrivacyPage() {
           <p className="mt-2">
             We keep your email address - to send you sign-in links and to know it&apos;s you - and the places and spots you save, so they follow
             you to any device. That&apos;s all. We don&apos;t send newsletters or marketing, we don&apos;t sell or share your data, and there&apos;s no
-            advertising or tracking on Piltri.
+            advertising or tracking across sites on Piltri.
           </p>
           <p className="mt-2">
             Your account and saved places are stored with Supabase, the database service Piltri runs on; only you can read or change your saved
             places.
+          </p>
+
+          <h2 className="mt-8 font-serif text-xl text-ink-900">Visit counts</h2>
+          <p className="mt-2">
+            To know which pages are used, Piltri counts visits anonymously: the page, the place opened, the country (from the network, never
+            the town) and the kind of device. There are no cookies and nothing is stored on your device; your IP address isn&apos;t kept, and the
+            visitor code it&apos;s mixed into changes every day, so no one can follow you from one day to the next. Kept for a year at most.
           </p>
 
           <h2 className="mt-8 font-serif text-xl text-ink-900">Deleting it</h2>

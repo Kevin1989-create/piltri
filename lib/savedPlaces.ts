@@ -1,3 +1,4 @@
+import { track } from "@/lib/analytics";
 /**
  * Places people save with the heart (2026-11-08, owner: "save a city ...
  * and a specific point within the city"): kept in this browser, and in the
@@ -81,6 +82,7 @@ export function togglePlace(place: Omit<SavedPlace, "savedAt">): boolean {
   }
   const saved = { ...place, savedAt: new Date().toISOString() };
   writePlaces([saved, ...all]);
+  track("save", { place: place.id });
   announceOp({ op: "add", item: placeItem(saved) });
   return true;
 }

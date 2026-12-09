@@ -17,6 +17,7 @@ import { appeal, EVEN_TASTE, learn, readLikes, stateFor, SWIPE_QUESTIONS, writeL
 import { formatTemperature, useUnitPreferences, type UnitPreferences } from "@/lib/unitPreferences";
 import { cityUrl } from "@/lib/urls";
 import type { CityExploreData, CriterionValue, SectionKey } from "@/lib/types";
+import { track } from "@/lib/analytics";
 
 type Column = (i: number) => CriterionValue;
 
@@ -233,6 +234,7 @@ export default function SwipePage() {
       const nextTaste = learn(tasteRef.current, d.sectionScores, verdict);
       tasteRef.current = nextTaste;
       setTaste(nextTaste);
+      track("swipe", { place: d.cityId, detail: verdict });
       if (verdict !== "pass") {
         const liked: Liked = {
           id: d.cityId,
