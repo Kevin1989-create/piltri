@@ -126,6 +126,8 @@ export interface EconomyFields {
   newBusinessesNationalPer1k?: number | null;
   newBusinessesYear?: string | null;
   newBusinessesArea?: string | null;
+  /** Local affluence, 0-100 within the country (2026-12-12): wealth-linked businesses, and pools where they're rare. */
+  affluencePct?: number | null;
   /** Real GDP growth of the region, % a year (OECD) - absent before 2026-11-20. */
   regionGrowthPctYr?: number | null;
   regionGrowthFromYear?: number | null;

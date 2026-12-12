@@ -59,6 +59,9 @@ interface CityHeaderProps {
   /** The place in a few plain words under its name - strengths, things to
    *  watch, who it suits (2026-11-14, BACKLOG P1). */
   summaryOf?: CityExploreData;
+  /** Local affluence, 0-100 within the country: a "Wealth spot" tag under
+   *  the name from 95 (2026-12-12, owner: the only label worth showing). */
+  affluencePct?: number | null;
   /** The Resources button, between the heart and the eye (2026-11-15,
    *  owner: Resources isn't a section) - it opens the country's links. */
   onResources?: () => void;
@@ -132,6 +135,7 @@ export function CityHeader({
   hideCountry = false,
   savePlace,
   summaryOf,
+  affluencePct,
   onResources,
   resourcesOpen = false,
 }: CityHeaderProps) {
@@ -374,6 +378,19 @@ export function CityHeader({
       </div>
 
       {summaryOf && <PlaceSummaryLine data={summaryOf} />}
+      {affluencePct != null && affluencePct >= 95 && (
+        <p className="mt-1">
+          <span
+            title={`One of the most affluent places in ${country}: top ${Math.max(1, 100 - affluencePct)}% for signs of wealth nearby (see Local affluence, in Economy)`}
+            className="inline-flex items-center gap-1 rounded-pill bg-piltri-amber-tint px-2 py-0.5 text-[11px] font-medium leading-tight text-piltri-amber-dark"
+          >
+            <svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor" aria-hidden>
+              <path d="M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z" />
+            </svg>
+            Wealth spot
+          </span>
+        </p>
+      )}
 
       {/* Demographics - reference info, not scored. City first, then its
        *  country; each block's header says which tier it is. */}

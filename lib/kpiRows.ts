@@ -229,6 +229,7 @@ const SCALES = {
   regionGrowth: { kind: "higher", ...RANGES.regionGrowth },
   regionWealth: { kind: "higher", ...RANGES.regionWealth },
   newBusinesses: { kind: "higher", ...RANGES.newBusinesses },
+  affluence: { kind: "higher", min: 35, max: 85 },
   crimeVsNational: { kind: "lower", ...CRIME_VS_NATIONAL },
   corporateTax: { kind: "lower", ...RANGES.corporateTax },
   personalTax: { kind: "lower", ...RANGES.personalTax },
@@ -377,6 +378,39 @@ function crimeRows(countryCode: string, s: CityExploreData["safetyStability"]): 
 /** Unemployment and median household income, each beside the country's -
  *  "For <area>" when the town has no figure of its own; nothing for a
  *  country without local figures. */
+/** Local affluence (2026-12-12, owner: wealth signals): where the place
+ *  stands in its country for wealth-linked businesses (and private pools
+ *  where pools are rare), in words; its percentile in the info. No row
+ *  where there's too little to rank - never an estimate. */
+const AFFLUENCE_WORDS: [number, string][] = [
+  [95, "Very high"],
+  [85, "High"],
+  [65, "Above average"],
+  [35, "Average"],
+  [0, "Below average"],
+];
+function affluenceRow(e: CityExploreData["economy"], country: string): KpiRow | null {
+  const p = e.affluencePct;
+  if (p == null) return null;
+  const word = AFFLUENCE_WORDS.find(([min]) => p >= min)![1];
+  const top = Math.max(1, 100 - p);
+  return {
+    ...scored(
+      "Local affluence",
+      p,
+      word,
+      "city",
+      SCALES.affluence,
+      (n) => `top ${Math.max(1, 100 - n)}%`,
+      {
+        definition: `How the area near the centre compares with the rest of ${country} for signs of wealth: private banks and wealth managers, marinas and yacht clubs, golf, polo and country clubs, private schools, luxury brands, fine dining - and, in countries where they're rare, private swimming pools. Ranked only among ${country}'s places with enough of these to measure.`,
+        source: "Overture Maps places and base water (CDLA Permissive 2.0), Piltri's ranking",
+      }
+    ),
+    exact: p >= 50 ? `Top ${top}% in ${country}` : `${p}th percentile in ${country}`,
+  };
+}
+
 function localEconomyRows(e: CityExploreData["economy"], countryCode: string): KpiRow[] {
   const src = ECONOMY_SOURCES[e.economySource ?? ""] ?? (hasSource("economy") ? ECONOMY_SOURCES[countryCode] : undefined);
   if (!src) return [];
@@ -588,6 +622,7 @@ export function buildKpiRows(section: SectionKey, data: CityExploreData, prefs: 
         // Businesses near the centre (2026-11-21, owner), like restaurants per 1,000.
         // The local economy (2026-11-22, owner: "flagging whether the economy is thriving").
         ...localEconomyRows(e, data.countryCode),
+        affluenceRow(e, data.country),
         e.businessesWithin5km == null
           ? null
           : (() => {

@@ -414,6 +414,7 @@ export function assembleCityExploreData(
       newBusinessesNationalPer1k: city.newBusinessesNationalPer1k ?? null,
       newBusinessesYear: city.newBusinessesYear ?? null,
       newBusinessesArea: city.newBusinessesArea ?? null,
+      affluencePct: city.affluencePct ?? null,
       regionGdpVsNationalPct: city.regionGdpVsNationalPct ?? null,
       regionGrowthPctYr: city.regionGrowthPctYr,
       regionGrowthFromYear: city.regionGrowthFromYear,

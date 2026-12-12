@@ -15,6 +15,7 @@ import { buildCountries, fetchWhoNationalPm25 } from "./countries";
 import { LANGUAGES_SOURCE } from "./sources/languages";
 import { MAIN_RELIGION_SOURCE } from "./sources/mainReligion";
 import { getPlaceGallery, getPlacePhoto, hasPlacePhotos, PLACE_PHOTOS_SOURCE } from "./sources/placePhotos";
+import { getPlaceWealth, hasPlaceWealth, PLACE_WEALTH_SOURCE } from "./sources/placeWealth";
 import { BOUNDARY_SOURCE, sampleBoundaries } from "./boundaries";
 import { BUILTUP_SOURCE, sampleBuiltUp } from "./builtup";
 import { extractGeoNamesFeatures, MOUNTAIN_MIN_ELEVATION_M, MOUNTAIN_MIN_RISE_M, type PointSet } from "./geonames";
@@ -519,6 +520,7 @@ async function main() {
         newBusinessesNationalPer1k: economy?.[i].newBusinessesNationalPer1k ?? null,
         newBusinessesYear: economy?.[i].newBusinessesYear ?? null,
         newBusinessesArea: economy?.[i].newBusinessesArea ?? null,
+        affluencePct: getPlaceWealth(c.geonameId),
         regionGrowthPctYr: regionGrowth?.places[i].pctPerYear ?? null,
         regionGrowthFromYear: regionGrowth?.places[i].fromYear ?? null,
         regionGrowthToYear: regionGrowth?.places[i].toYear ?? null,
@@ -670,6 +672,7 @@ async function main() {
       tax: `${CORPORATE_TAX_SOURCE}; ${PERSONAL_TAX_SOURCE}; the top income tax rate elsewhere from ${WIKI_TAX_SOURCE}`,
       mainReligion: MAIN_RELIGION_SOURCE,
       ...(hasPlacePhotos() ? { photos: PLACE_PHOTOS_SOURCE } : {}),
+      ...(hasPlaceWealth() ? { affluence: PLACE_WEALTH_SOURCE } : {}),
       climate: "TerraClimate monthly averages 1991-2020 (University of Idaho; public domain, CC0); sunshine estimated from solar radiation (FAO-56), snowfall from sub-zero monthly precipitation",
       climateType: KOPPEN_SOURCE,
       uv: "NASA POWER all-sky UV index climatology 2001-2020 (CERES SYN1deg), converted to noon peak",

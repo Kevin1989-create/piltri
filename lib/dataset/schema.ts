@@ -221,6 +221,8 @@ export const CITY_FIELDS = [
   "newBusinessesNationalPer1k",
   "newBusinessesYear",
   "newBusinessesArea",
+  // Local affluence, a percentile within the country (2026-12-12, pipeline/sources/placeWealth.ts).
+  "affluencePct",
 ] as const;
 
 /** Whose local economy figures (a town's economySource), and the currency of its income. */
@@ -457,6 +459,8 @@ export interface CityRecord {
   newBusinessesNationalPer1k?: number | null;
   newBusinessesYear?: string | null;
   newBusinessesArea?: string | null;
+  /** Local affluence, 0-100 within the country - absent before 2026-12-12, null without enough signal. */
+  affluencePct?: number | null;
 }
 
 /** What a city page's Yes and distance figures can show on its map, in

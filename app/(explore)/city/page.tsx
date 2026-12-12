@@ -736,6 +736,7 @@ function CityContent() {
                   country={data.country}
                   countryCode={data.countryCode}
                   piltriScore={displayedScore}
+                  affluencePct={data.economy.affluencePct}
                   demographics={data.demographics}
                   compareHref={compareHref}
                   reportHref={reportHref}
