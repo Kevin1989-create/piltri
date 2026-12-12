@@ -111,13 +111,6 @@ export const CRITERIA: CriterionDef[] = [
     getCityValue: (d) => d.economy.costOfLivingIndex,
   },
   {
-    key: "economy.purchasingPowerIndex",
-    category: "economy",
-    label: "Purchasing power index",
-    kind: "range",
-    getCityValue: (d) => d.economy.purchasingPowerIndex,
-  },
-  {
     key: "economy.gdpUsd",
     category: "economy",
     label: "GDP (billions)",

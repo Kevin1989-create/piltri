@@ -79,7 +79,6 @@ const ECONOMY_INPUTS = [
   "economy.unemploymentRatePct",
   "economy.averageSalaryGbp",
   "economy.costOfLivingIndex",
-  "economy.purchasingPowerIndex",
 ];
 const SAFETY_INPUTS = ["safetyStability.politicalStabilityScore", "safetyStability.ruleOfLawScore", "safetyStability.homicideRatePer100k"];
 const enough = (col: BoardContext["col"], i: number, keys: string[]) => hasEnoughFigures(keys.map((key) => num(col(key)(i))));

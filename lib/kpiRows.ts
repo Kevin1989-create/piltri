@@ -1,4 +1,4 @@
-import { AIRPORT_REACH_KM, AMENITY_RATIOS, CRIME_VS_NATIONAL, NEARNESS, RANGES, residentsWithin5km } from "@/lib/dataset/assemble";
+import { AIRPORT_REACH_KM, AMENITY_RATIOS, CRIME_VS_NATIONAL, NEARNESS, RANGES, residentsWithin5km, VISITOR_KINDS, visitorFactor } from "@/lib/dataset/assemble";
 import { legendOf, TIER_CLASS, tierOf, type LegendLine, type NumericScale, type Tier } from "@/lib/colorScales";
 import { formatCurrency, formatDistanceKm, formatTemperature, type UnitPreferences } from "@/lib/unitPreferences";
 import { KOPPEN_LABELS } from "@/lib/data-sources/koppen";
@@ -348,7 +348,7 @@ const CRIME_BY_SOURCE: Record<string, { area: string; definitions?: Partial<Reco
   },
 };
 
-function crimeRows(countryCode: string, s: CityExploreData["safetyStability"]): KpiRow[] {
+function crimeRows(countryCode: string, s: CityExploreData["safetyStability"], visitors = 1): KpiRow[] {
   const sourceKey = s.crimeSource ?? CRIME_COUNTRIES[countryCode];
   if (!sourceKey || !hasSource("crime")) return [];
   return CRIME_KINDS.map((kind, k) => {
@@ -366,11 +366,14 @@ function crimeRows(countryCode: string, s: CityExploreData["safetyStability"]): 
       source: CRIME_SOURCES[sourceKey] ?? sourceKey,
     };
     if (s.crimeArea) about.definition += ` The town has no figure of its own: these are for ${s.crimeArea}.`;
+    const v = VISITOR_KINDS.has(k) ? visitors : 1;
+    if (v > 1.05)
+      about.definition += ` Many visitors come here (its restaurants and bars, for its residents): the colour and the score count the rate as if ${Math.round((1 - 1 / v) * 100)}% lower.`;
     if (rate == null || nat == null) return missing(label, "city", about);
     if (rate === CRIME_TOO_FEW) return neutral(label, "Too few to publish", "city", { ...about, definition: about.definition + " Too few were recorded here for the figure to be published." });
     const pct = Math.round((rate / nat) * 100);
     const versus = bySource?.versus ?? "national";
-    const row = scored(label, pct, `${num(rate, 1)} per 1,000`, "city", SCALES.crimeVsNational, (n) => `${num(n)}% of the ${versus} rate`, about, `(${num(rate / nat, 1)}× ${versus})`);
+    const row = scored(label, pct / v, `${num(rate, 1)} per 1,000`, "city", SCALES.crimeVsNational, (n) => `${num(n)}% of the ${versus} rate`, about, `(${num(rate / nat, 1)}× ${versus})`);
     return s.crimeArea ? { ...row, note: `For ${s.crimeArea}` } : row;
   });
 }
@@ -564,7 +567,7 @@ export function buildKpiRows(section: SectionKey, data: CityExploreData, prefs: 
       const e = data.economy;
       const costOfLivingAbout = {
         definition:
-          "How expensive everyday goods and services are, rescaled 0-100 (higher is more expensive). Scored higher-is-better: dear prices usually go with high incomes and in-demand places - purchasing power shows what money actually buys.",
+          "How expensive everyday goods and services are, rescaled 0-100 (higher is more expensive). Scored higher-is-better: dear prices usually go with high incomes and in-demand places.",
         source: WB("PA.NUS.PRVT.PLI, price level index"),
       };
       // Two per line on the results page: GDP | rank, growth | inflation,
@@ -665,10 +668,6 @@ export function buildKpiRows(section: SectionKey, data: CityExploreData, prefs: 
         e.costOfLivingIndex != null
           ? scored("Cost of living index", e.costOfLivingIndex, `${e.costOfLivingIndex}`, "country", SCALES.costOfLiving, String, costOfLivingAbout)
           : missing("Cost of living index", "country", costOfLivingAbout),
-        scoredOrMissing("Purchasing power index", e.purchasingPowerIndex, String, "country", SCALES.score, String, {
-          definition: "What an average income buys locally - income per person adjusted for local prices, rescaled 0-100.",
-          source: WB("NY.GDP.PCAP.PP.CD"),
-        }),
         e.taxRevenuePctGdp != null
           ? scored("Tax revenue", e.taxRevenuePctGdp, `${e.taxRevenuePctGdp.toFixed(1)}% of GDP`, "country", SCALES.taxRevenue, (n) => `${num(n, 0)}% of GDP`, {
               definition: "Taxes collected by central government as a share of GDP. Lower scores better: a lighter overall tax burden.",
@@ -746,7 +745,7 @@ export function buildKpiRows(section: SectionKey, data: CityExploreData, prefs: 
             );
       return [
         ...(conflictRow ? [conflictRow] : []),
-        ...crimeRows(data.countryCode, s),
+        ...crimeRows(data.countryCode, s, visitorFactor(data.liveability.restaurantsBarsPer1k)),
         scoredOrMissing("Political stability score", s.politicalStabilityScore, String, "country", SCALES.score, String, {
           definition: "How unlikely political instability or politically motivated violence is, as a 0-100 rank among countries (higher is more stable).",
           source: WGI,

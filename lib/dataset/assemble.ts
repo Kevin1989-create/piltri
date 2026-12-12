@@ -1,7 +1,7 @@
 import { getDaylightRange } from "@/lib/data-sources/daylight";
 import { averageScores, computePiltriScore, normalise } from "@/lib/aggregation/scoring";
 import type { CityExploreData, SectionKey, SectionScores } from "@/lib/types";
-import { INSIDE_KINDS, WATER_STRESS_ARID, type CityRecord, type CountryRecord, type InsideKind } from "./schema";
+import { CRIME_KINDS, INSIDE_KINDS, WATER_STRESS_ARID, type CityRecord, type CountryRecord, type InsideKind } from "./schema";
 
 /** Whether there's one in the city (or within 1 km of it) - null for a
  *  dataset from before 2026-10-29. */
@@ -101,20 +101,41 @@ function exposure(
 /** Armed conflict within 50 km over 5 years (UCDP events): none scores
  *  100, falling on a log scale to 0 at CONFLICT_CAP events or more. */
 const CONFLICT_CAP = 200;
-/** Recorded crime against the country's own rate (2026-11-21): a kind at
- *  40% of the national rate or less scores 100, at 190% or more 0 - so
- *  under ~90% is good, over ~140% poor. */
-export const CRIME_VS_NATIONAL = { min: 40, max: 190 };
+/** Recorded crime against the country's own rate: a kind at 36% of the
+ *  national rate or less scores 100, at 250% or more 0 - the national rate
+ *  itself 70 (2026-12-12, owner: Chantilly, a safe town, scored as unsafe;
+ *  it was 40-190%, national 60, 1.2x already poor). */
+export const CRIME_VS_NATIONAL = { min: 36, max: 250 };
+
+/** Restaurants and bars per 1,000 residents of a typical town (Creil,
+ *  Sevran: 2-3). */
+const TYPICAL_RESTAURANTS_BARS_PER_1K = 3;
+
+/** How much a town's crime rates are overstated by its visitors (2026-12-12,
+ *  owner: Chantilly, Biarritz, Cannes): crimes are counted where they
+ *  happen but divided by residents only, so a château, a racecourse or a
+ *  beach front pushes them up. Its restaurants and bars per resident say how
+ *  many come: twice the typical number divides the rates by 1.4 (the square
+ *  root), 1.5 at most; 1 for an ordinary town. Only for the crimes visitors
+ *  bring (VISITOR_KINDS): thefts, vehicle crime, vandalism - violence and
+ *  burglaries are counted as they are. */
+export function visitorFactor(restaurantsBarsPer1k: number | null | undefined): number {
+  if (restaurantsBarsPer1k == null || !(restaurantsBarsPer1k > TYPICAL_RESTAURANTS_BARS_PER_1K)) return 1;
+  return Math.min(1.5, Math.sqrt(restaurantsBarsPer1k / TYPICAL_RESTAURANTS_BARS_PER_1K));
+}
+/** The CRIME_KINDS visitorFactor applies to. */
+export const VISITOR_KINDS = new Set<number>([CRIME_KINDS.indexOf("theft"), CRIME_KINDS.indexOf("vehicle"), CRIME_KINDS.indexOf("vandalism")]);
 
 /** A town's recorded crime as one Safety input: the average of its kinds
- *  scored against the country - null without its own figures. */
-export function crimeScore(rates: (number | null)[] | null, national: (number | null)[] | null): number | null {
+ *  scored against the country, its visitors allowed for (visitorFactor) -
+ *  null without its own figures. */
+export function crimeScore(rates: (number | null)[] | null, national: (number | null)[] | null, visitors = 1): number | null {
   if (!rates || !national) return null;
   const scores: number[] = [];
   rates.forEach((rate, k) => {
     const nat = national[k];
     if (rate == null || rate < 0 || !nat) return;
-    scores.push(normalise((rate / nat) * 100, CRIME_VS_NATIONAL.min, CRIME_VS_NATIONAL.max, true));
+    scores.push(normalise((rate / (VISITOR_KINDS.has(k) ? visitors : 1) / nat) * 100, CRIME_VS_NATIONAL.min, CRIME_VS_NATIONAL.max, true));
   });
   return scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null;
 }
@@ -245,8 +266,9 @@ function sectionInputs(data: CityExploreData, gniPerCapitaUsd: number | null): R
       orNull(gniPerCapitaUsd, (v) => normalise(v, RANGES.salary.min, RANGES.salary.max)),
       // A high cost of living scores well (2026-12-09, owner: "High cost of
       // living is good; low tax is good"): dear prices go with rich places.
+      // Purchasing power went (2026-12-12, owner): income per head again,
+      // as the average salary - national wealth counted twice.
       e.costOfLivingIndex,
-      e.purchasingPowerIndex,
       orNull(e.taxRevenuePctGdp, (v) => normalise(v, RANGES.taxRevenue.min, RANGES.taxRevenue.max, true)),
       // The tax figures count only where they exist (2026-11-21): often
       // missing (top personal tax: OECD members only), they must not push a
@@ -282,7 +304,7 @@ function sectionInputs(data: CityExploreData, gniPerCapitaUsd: number | null): R
       ],
       local: [
       // Only where the town has its own figures (as the economy's newer inputs).
-      ...[crimeScore(s.crimeRates ?? null, s.crimeNationalRates ?? null)].filter((v) => v != null),
+      ...[crimeScore(s.crimeRates ?? null, s.crimeNationalRates ?? null, visitorFactor(l.restaurantsBarsPer1k))].filter((v) => v != null),
       ],
     },
     // All the place's own.
@@ -320,15 +342,18 @@ function sectionInputs(data: CityExploreData, gniPerCapitaUsd: number | null): R
 
 /** How much more the place's own figures count than the country's. */
 export const LOCAL_WEIGHT = 2;
+/** Safety's own: recorded crime alone, as much as the country's figures
+ *  (2026-12-12, owner: one noisy figure outweighed four steady ones). */
+const LOCAL_WEIGHT_BY_SECTION: Partial<Record<SectionKey, number>> = { safetyStability: 1 };
 
 /** A section's score: the country's figures' average and the place's
  *  own, the place's counting LOCAL_WEIGHT times as much - or whichever of
  *  the two exists. */
-function sectionScore({ country, local }: SectionParts): number {
+function sectionScore({ country, local }: SectionParts, weight = LOCAL_WEIGHT): number {
   const known = (values: (number | null)[]) => values.some((v) => v != null && !Number.isNaN(v));
   if (!known(local)) return averageScores(country);
   if (!known(country)) return averageScores(local);
-  return (averageScores(country) + LOCAL_WEIGHT * averageScores(local)) / (1 + LOCAL_WEIGHT);
+  return (averageScores(country) + weight * averageScores(local)) / (1 + weight);
 }
 
 const SECTION_KEYS: SectionKey[] = ["economy", "safetyStability", "climate", "liveability"];
@@ -349,7 +374,7 @@ export function hasEnoughFigures(values: (number | null)[]): boolean {
 function scoreSections(data: CityExploreData, gniPerCapitaUsd: number | null): { scores: SectionScores; withoutData: SectionKey[] } {
   const inputs = sectionInputs(data, gniPerCapitaUsd);
   const withoutData = SECTION_KEYS.filter((key) => !hasEnoughFigures([...inputs[key].country, ...inputs[key].local]));
-  const score = (key: SectionKey) => (withoutData.includes(key) ? 50 : sectionScore(inputs[key]));
+  const score = (key: SectionKey) => (withoutData.includes(key) ? 50 : sectionScore(inputs[key], LOCAL_WEIGHT_BY_SECTION[key] ?? LOCAL_WEIGHT));
   return {
     scores: {
       economy: score("economy"),
