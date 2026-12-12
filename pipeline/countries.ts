@@ -30,7 +30,6 @@ const WIKI_TAX_NAMES: Record<string, string> = {
  *  values and trend calculations are identical. */
 const INDICATORS = {
   population: "SP.POP.TOTL",
-  density: "EN.POP.DNST",
   landArea: "AG.LND.TOTL.K2",
   gdpLevel: "NY.GDP.MKTP.KD", // constant 2015 US$ - growth
   gni: "NY.GNP.PCAP.CD",
@@ -137,7 +136,15 @@ export async function buildCountries(countryInfo: Record<string, CountryInfo>): 
     const out: Partial<Record<IndicatorKey, Record<string, Series>>> = {};
     for (const [key, code] of Object.entries(INDICATORS) as [IndicatorKey, string][]) {
       log("worldbank", `${code}`);
-      out[key] = await fetchIndicatorAllCountries(code);
+      // One indicator the World Bank can't serve leaves only its figure out
+      // ("No data"), not the whole run (2026-12-12: EN.POP.DNST timed out
+      // for days and stopped every refresh).
+      try {
+        out[key] = await fetchIndicatorAllCountries(code);
+      } catch (err) {
+        log("worldbank", `WARNING ${code} left out: ${String(err).slice(0, 200)}`);
+        out[key] = {};
+      }
       await sleep(300);
     }
     return out as Record<IndicatorKey, Record<string, Series>>;
@@ -177,7 +184,13 @@ export async function buildCountries(countryInfo: Record<string, CountryInfo>): 
       name: info.name,
       demographics: {
         countryPopulation: latest(get("population")),
-        countryPopulationDensityPerKm2: latest(get("density")),
+        // Population over land area (2026-12-12): the World Bank's own
+        // density series is the same division, and its endpoint broke.
+        countryPopulationDensityPerKm2: (() => {
+          const pop = latest(get("population"));
+          const land = latest(get("landArea"));
+          return pop != null && land ? Math.round((pop / land) * 10) / 10 : null;
+        })(),
         countryLandAreaKm2: latest(get("landArea")),
         countryAverageAge: getCountryMedianAge(cc),
         countryPopulationTrend5yrPct: pctChange(get("population")),
