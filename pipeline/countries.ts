@@ -1,4 +1,7 @@
 import { createHash } from "crypto";
+import { existsSync, readFileSync } from "fs";
+import path from "path";
+import { gunzipSync } from "zlib";
 import { loadOfficialLanguages } from "./sources/languages";
 import { getCountryMedianAge } from "./sources/medianAge";
 import { getClimateReadiness } from "./sources/climateReadiness";
@@ -54,6 +57,25 @@ const INDICATORS = {
 
 type IndicatorKey = keyof typeof INDICATORS;
 type Series = { date: string; value: number }[];
+
+const SNAPSHOT_FILE = path.join(__dirname, "static", "worldbank-snapshot.json.gz");
+let snapshot: Partial<Record<IndicatorKey, Record<string, Series>>> | null = null;
+/** The last good World Bank series, refreshed by hand with
+ *  scripts/build-worldbank-snapshot.ts. */
+function worldBankSnapshot() {
+  if (!snapshot) snapshot = existsSync(SNAPSHOT_FILE) ? JSON.parse(gunzipSync(readFileSync(SNAPSHOT_FILE)).toString("utf8")) : {};
+  return snapshot!;
+}
+
+/** Every indicator, for the snapshot script. */
+export async function fetchAllIndicators(): Promise<Record<string, Record<string, Series>>> {
+  const out: Record<string, Record<string, Series>> = {};
+  for (const [key, code] of Object.entries(INDICATORS)) {
+    out[key] = await fetchIndicatorAllCountries(code);
+    await sleep(300);
+  }
+  return out;
+}
 
 async function fetchIndicatorAllCountries(code: string): Promise<Record<string, Series>> {
   const json = await fetchJson<any[]>(`https://api.worldbank.org/v2/country/all/indicator/${code}?format=json&per_page=20000&date=2000:2026`);
@@ -139,11 +161,15 @@ export async function buildCountries(countryInfo: Record<string, CountryInfo>): 
       // One indicator the World Bank can't serve leaves only its figure out
       // ("No data"), not the whole run (2026-12-12: EN.POP.DNST timed out
       // for days and stopped every refresh).
+      // If it fails, the last good copy kept in the repo is used instead
+      // (pipeline/static/worldbank-snapshot.json.gz, 2026-12-12: one run
+      // lost land area, tax revenue and rule of law to 502s).
       try {
         out[key] = await fetchIndicatorAllCountries(code);
       } catch (err) {
-        log("worldbank", `WARNING ${code} left out: ${String(err).slice(0, 200)}`);
-        out[key] = {};
+        const kept = worldBankSnapshot()[key];
+        log("worldbank", `WARNING ${code} failed (${String(err).slice(0, 150)}) - ${kept ? "using the kept copy" : "left out"}`);
+        out[key] = kept ?? {};
       }
       await sleep(300);
     }
