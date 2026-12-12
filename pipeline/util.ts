@@ -31,10 +31,12 @@ const USER_AGENT = "Piltri data pipeline (+https://www.piltri.me)";
  *  A server that says it's busy or asked too often (429/503) is given the
  *  wait it asks for, up to 2 minutes - Zenodo asks for 60 s, and only
  *  failed on GitHub's machines (2026-10-28). */
-export async function fetchWithRetry(url: string, init: RequestInit = {}, attempts = 5, timeoutMs = 180_000): Promise<Response> {
+export async function fetchWithRetry(url: string, init: RequestInit = {}, attempts = 8, timeoutMs = 180_000): Promise<Response> {
   let lastError: unknown;
   for (let i = 0; i < attempts; i++) {
-    let waitMs = 2000 * (i + 1);
+    // 2, 4, 8, 16, 32, 60, 60 s - about 3 minutes in all (2026-12-12: the
+    // World Bank's server answered 502 for longer than the old 20 s).
+    let waitMs = Math.min(60_000, 2000 * 2 ** i);
     try {
       const headers = new Headers(init.headers);
       if (!headers.has("user-agent")) headers.set("user-agent", USER_AGENT);
